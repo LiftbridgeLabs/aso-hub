@@ -240,7 +240,7 @@ def test_words_are_checked_across_fields_and_languages(cfg):
 
 def test_review_says_where_to_reply(cfg, conn, monkeypatch):
     monkeypatch.setattr(rules, "_today", lambda: TODAY)
-    save(conn, "reviews", "lumen-android", {"reviews": [review("r1", 5, "2026-10-26")]})
+    save(conn, "reviews", "lumen-android", {"reviews": [review("r1", 2, "2026-10-26")]})
     [found] = rules.findings(only(cfg, "new_review"), conn)
     assert found.detail.endswith("Reply in Play Console (Ratings and reviews).")
 
@@ -297,8 +297,29 @@ def test_reviews_page_lists_every_app_and_filters(cfg):
 
     everything = page.get("/reviews").text
     assert everything.index("Crashes &lt;b&gt;often") < everything.index("Old favorite")  # newest first, escaped
-    assert "All (2)" in everything and "Not replied (1)" in everything and "Only the newest 100" in everything
-    waiting = page.get("/reviews?unanswered=1").text
+    assert "All (2)" in everything and "Worth a reply (1)" in everything and "Only the newest 100" in everything
+    waiting = page.get("/reviews?needs_reply=1").text
     assert "Crashes" in waiting and "Old favorite" not in waiting
     assert "Reply in Play Console" in waiting
     assert "Old favorite" in page.get("/apps/lumen-ios").text
+
+
+def test_only_poor_reviews_ask_for_a_reply(cfg, conn, monkeypatch):
+    monkeypatch.setattr(rules, "_today", lambda: TODAY)
+    save(conn, "reviews", "lumen-ios", {"reviews": [review("poor", 3, "2026-10-26"), review("good", 5, "2026-10-26")]})
+    found = {f.key: f for f in rules.findings(only(cfg, "new_review"), conn)}
+    assert (found["poor"].kind, found["poor"].priority) == ("do", "medium") and "Reply in" in found["poor"].detail
+    assert (found["good"].kind, found["good"].priority) == ("fyi", "low") and "Reply in" not in found["good"].detail
+    stricter = {n: r | {"reply_at_or_below": 5} for n, r in cfg.rules.items()}
+    found = {f.key: f for f in rules.findings(dataclasses.replace(only(cfg, "new_review"), rules=stricter | {
+        "new_review": cfg.rules["new_review"] | {"reply_at_or_below": 5}}), conn)}
+    assert found["good"].kind == "do"
+
+
+def test_reviews_page_marks_only_poor_ones(cfg):
+    conn = db.connect(cfg.database_path)
+    save(conn, "reviews", "lumen-ios", {"reviews": [
+        review("a", 2, "2026-10-26") | {"title": "Broken"}, review("b", 5, "2026-10-27") | {"title": "Lovely"}]})
+    conn.close()
+    text = TestClient(web.app).get("/reviews").text
+    assert "Worth a reply (1)" in text and text.count("no reply yet") == 1

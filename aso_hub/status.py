@@ -26,6 +26,7 @@ THRESHOLDS = {
     "min_downloads": "downloads needed", "baseline_days": "days compared with", "factor": "times the usual views",
     "min_views": "views needed", "downloads_factor": "downloads below this many times usual",
     "places": "places lost", "from_top": "only keywords in the top", "many_users": "people for high priority",
+    "reply_at_or_below": "needs a reply at this many stars or fewer",
 }
 
 

@@ -133,8 +133,10 @@ def keyword_drop(conn: sqlite3.Connection, app: App, cfg: dict, settings: Settin
 
 
 def new_review(conn: sqlite3.Connection, app: App, cfg: dict, settings: Settings) -> list[Finding]:
-    """Reviews from the last week without a reply (to do), and new ratings (worth knowing)."""
+    """New reviews from the last week: poor ones still waiting for a reply are to do, better ones
+    are worth knowing. And new ratings (worth knowing)."""
     found = []
+    reply_at = cfg.get("reply_at_or_below", asobeast.REPLY_AT_OR_BELOW)
     since = (_today() - dt.timedelta(days=REVIEW_OPEN_DAYS)).isoformat()
     reviews, _ = db.latest_snapshot(conn, "reviews", app.slug)
     for r in (reviews or {}).get("reviews", []):
@@ -145,10 +147,13 @@ def new_review(conn: sqlite3.Connection, app: App, cfg: dict, settings: Settings
         quote = f"“{text}”" if text else ""
         if body:
             quote += (" " if quote else "") + (body[:160] + "…" if len(body) > 160 else body)
-        found.append(Finding(
-            "new_review", app.slug, r["reviewId"], f"New {r['score']}★ review",
-            f"{app.label}, {metrics.short_date(r['reviewedAt'])}, version {r.get('version') or '?'}: {quote} "
-            f"Reply in {REPLY_WHERE[app.store]}.", "medium" if r["score"] <= 3 else "low"))
+        head = f"{app.label}, {metrics.short_date(r['reviewedAt'])}, version {r.get('version') or '?'}: {quote}"
+        if r["score"] <= reply_at:
+            found.append(Finding("new_review", app.slug, r["reviewId"], f"New {r['score']}★ review",
+                                 f"{head} Reply in {REPLY_WHERE[app.store]}.", "medium"))
+        else:
+            found.append(Finding("new_review", app.slug, r["reviewId"], f"New {r['score']}★ review",
+                                 head, "low", "fyi"))
 
     ratings, _ = db.latest_snapshot(conn, "ratings", app.slug)
     points = sorted((ratings or {}).get("points", []), key=lambda p: p["date"])

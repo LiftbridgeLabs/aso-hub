@@ -96,9 +96,11 @@ places = 15
 days = 3
 from_top = 50
 
-# A new rating or review arrives.
+# A new rating or review arrives. A review of `reply_at_or_below` stars or fewer is
+# a to-do (worth a reply); better ones are only listed under "Worth knowing".
 [rules.new_review]
 enabled = true
+reply_at_or_below = 3
 
 # A Google Play crash or ANR (the app froze) happened in the last `days`
 # days. High when it hit at least `many_users` people.

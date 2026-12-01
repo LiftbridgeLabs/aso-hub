@@ -100,7 +100,8 @@ def keyword_table(conn: sqlite3.Connection, app: App, prefs: dict, country: str,
             "word_check": bool(searched), "other_languages": other_languages}
 
 
-def ratings(conn: sqlite3.Connection, app: App, count: int = 5) -> dict | None:
+def ratings(conn: sqlite3.Connection, app: App, count: int = 5,
+            reply_at: float = asobeast.REPLY_AT_OR_BELOW) -> dict | None:
     detail, _ = db.latest_snapshot(conn, "app", app.slug)
     if detail is None:
         return None
@@ -108,17 +109,19 @@ def ratings(conn: sqlite3.Connection, app: App, count: int = 5) -> dict | None:
     reviews, _ = db.latest_snapshot(conn, "reviews", app.slug)
     items = sorted((reviews or {}).get("reviews", []), key=lambda r: r["reviewedAt"], reverse=True)
     return {"average": snap.get("ratingAvg"), "count": snap.get("ratingCount"),
-            "reviews": [r | {"state": asobeast.reply_state(r)} for r in items[:count]]}
+            "reviews": [r | {"state": asobeast.reply_state(r), "wants_reply": asobeast.wants_reply(r, reply_at)}
+                        for r in items[:count]]}
 
 
-def all_reviews(conn: sqlite3.Connection, apps: list[App]) -> dict:
+def all_reviews(conn: sqlite3.Connection, apps: list[App], reply_at: float = asobeast.REPLY_AT_OR_BELOW) -> dict:
     """Every app's saved reviews in one list, newest first, and the apps that have
     more of them than the hub reads."""
     found, longer = [], []
     for app in apps:
         body, _ = db.latest_snapshot(conn, "reviews", app.slug)
         items = (body or {}).get("reviews", [])
-        found += [r | {"app": app, "state": asobeast.reply_state(r)} for r in items]
+        found += [r | {"app": app, "state": asobeast.reply_state(r), "wants_reply": asobeast.wants_reply(r, reply_at)}
+                  for r in items]
         if ((body or {}).get("total") or 0) > len(items):
             longer.append(app.label)
     return {"reviews": sorted(found, key=lambda r: r["reviewedAt"], reverse=True), "longer": longer}

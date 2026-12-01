@@ -257,7 +257,10 @@ def app_page(request: Request, slug: str, days: int = 7, show_all: bool = Query(
         crashes = play_issues(conn, app_cfg) if app_cfg.store == "google_play" else None
         return page(request, "app.html", cfg, conn, app=app_cfg, store=store, play=gp, charts=trend, crashes=crashes,
                      actions=all_actions(conn, cfg, slug), days=days, tables=tables, show_all=show_all,
-                     ratings=keywords.ratings(conn, app_cfg), reply_where=rules.REPLY_WHERE,
+                     ratings=keywords.ratings(
+                         conn, app_cfg,
+                         reply_at=cfg.rules.get("new_review", {}).get("reply_at_or_below", asobeast.REPLY_AT_OR_BELOW)),
+                     reply_where=rules.REPLY_WHERE,
                      asobeast_web=cfg.asobeast_web_url)
 
 
@@ -270,14 +273,15 @@ def actions_page(request: Request):
 
 
 @app.get("/reviews", response_class=HTMLResponse)
-def reviews_page(request: Request, unanswered: bool = False):
+def reviews_page(request: Request, needs_reply: bool = False):
     cfg, conn = conn_and_config()
     with closing(conn):
-        found = keywords.all_reviews(conn, cfg.apps)
-        waiting = [r for r in found["reviews"] if r["state"] != "replied"]
+        reply_at = cfg.rules.get("new_review", {}).get("reply_at_or_below", asobeast.REPLY_AT_OR_BELOW)
+        found = keywords.all_reviews(conn, cfg.apps, reply_at)
+        waiting = [r for r in found["reviews"] if r["wants_reply"]]
         rated = [(a, keywords.ratings(conn, a)) for a in cfg.apps]
-        return page(request, "reviews.html", cfg, conn, reviews=waiting if unanswered else found["reviews"],
-                    total=len(found["reviews"]), waiting=len(waiting), unanswered=unanswered,
+        return page(request, "reviews.html", cfg, conn, reviews=waiting if needs_reply else found["reviews"],
+                    total=len(found["reviews"]), waiting=len(waiting), needs_reply=needs_reply, reply_at=reply_at,
                     longer=found["longer"], rated=[(a, r) for a, r in rated if r],
                     reply_where=rules.REPLY_WHERE, asobeast_web=cfg.asobeast_web_url)
 

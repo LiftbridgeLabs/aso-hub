@@ -127,6 +127,10 @@ def pull(conn: sqlite3.Connection, settings: Settings, client: Client | None = N
     return message + (f"; not tracked in AsoBeast: {', '.join(missing)}" if missing else "")
 
 
+# A review of this many stars or fewer is one worth a reply; better ones are just good news.
+REPLY_AT_OR_BELOW = 3
+
+
 def reply_state(review: dict) -> str:
     """"replied", "draft" or "open". A Google Play reply is on the review itself;
     what you mark or write in AsoBeast for any review sits under `reply`."""
@@ -134,6 +138,10 @@ def reply_state(review: dict) -> str:
     if review.get("repliedAt") or reply.get("repliedAt"):
         return "replied"
     return "draft" if (reply.get("text") or "").strip() else "open"
+
+
+def wants_reply(review: dict, reply_at_or_below: float = REPLY_AT_OR_BELOW) -> bool:
+    return review["score"] <= reply_at_or_below and reply_state(review) != "replied"
 
 
 def is_hidden(keyword: dict, prefs: dict) -> bool:
