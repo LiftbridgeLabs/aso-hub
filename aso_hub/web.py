@@ -18,6 +18,7 @@ from . import (
     metrics,
     play,
     play_reports,
+    rules,
     scheduler,
     settings,
     status,
@@ -256,7 +257,8 @@ def app_page(request: Request, slug: str, days: int = 7, show_all: bool = Query(
         crashes = play_issues(conn, app_cfg) if app_cfg.store == "google_play" else None
         return page(request, "app.html", cfg, conn, app=app_cfg, store=store, play=gp, charts=trend, crashes=crashes,
                      actions=all_actions(conn, cfg, slug), days=days, tables=tables, show_all=show_all,
-                     ratings=keywords.ratings(conn, app_cfg), asobeast_web=cfg.asobeast_web_url)
+                     ratings=keywords.ratings(conn, app_cfg), reply_where=rules.REPLY_WHERE,
+                     asobeast_web=cfg.asobeast_web_url)
 
 
 @app.get("/actions", response_class=HTMLResponse)
@@ -265,6 +267,19 @@ def actions_page(request: Request):
     with closing(conn):
         return page(request, "actions.html", cfg, conn, actions=all_actions(conn, cfg),
                      asobeast_web=cfg.asobeast_web_url)
+
+
+@app.get("/reviews", response_class=HTMLResponse)
+def reviews_page(request: Request, unanswered: bool = False):
+    cfg, conn = conn_and_config()
+    with closing(conn):
+        found = keywords.all_reviews(conn, cfg.apps)
+        waiting = [r for r in found["reviews"] if r["state"] != "replied"]
+        rated = [(a, keywords.ratings(conn, a)) for a in cfg.apps]
+        return page(request, "reviews.html", cfg, conn, reviews=waiting if unanswered else found["reviews"],
+                    total=len(found["reviews"]), waiting=len(waiting), unanswered=unanswered,
+                    longer=found["longer"], rated=[(a, r) for a, r in rated if r],
+                    reply_where=rules.REPLY_WHERE, asobeast_web=cfg.asobeast_web_url)
 
 
 @app.get("/settings", response_class=HTMLResponse)

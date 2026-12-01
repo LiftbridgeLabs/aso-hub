@@ -163,6 +163,8 @@ old stylesheet.
   month (12 months). Then actions, ratings and recent reviews, and per market a
   keyword table (position, 7-day move, popularity, difficulty, competitors
   ahead, where it is in the listing) and the listing text with character counts.
+- **Reviews**: every app's rating, then all their reviews in one list, newest
+  first (up to 100 per app), with the ones not replied to marked and filterable.
 - **Actions**: "To do" (things to act on: hub rules and AsoBeast's Action
   Center, with a link to AsoBeast to snooze or dismiss) and "Worth knowing"
   (nothing to do about it directly, like low downloads).

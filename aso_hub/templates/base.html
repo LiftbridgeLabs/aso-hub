@@ -24,6 +24,7 @@
         {% for a in apps %}
         <a href="/apps/{{ a.slug }}"{% if path == "/apps/" ~ a.slug %} aria-current="page"{% endif %}>{{ icon(a, details, "s") }}{{ a.label }}</a>
         {% endfor %}
+        <a href="/reviews"{% if path == "/reviews" %} aria-current="page"{% endif %}>Reviews</a>
         <a href="/actions"{% if path == "/actions" %} aria-current="page"{% endif %}>Actions{% if todo_count %} <span class="count" aria-label="{{ todo_count }} to do">{{ todo_count }}</span>{% endif %}</a>
       </nav>
     </div>

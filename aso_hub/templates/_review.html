@@ -1,0 +1,12 @@
+<blockquote class="review">
+  <p><span class="stars">{{ "★" * r.score }}{{ "☆" * (5 - r.score) }}</span> <strong>{{ r.title or "" }}</strong>
+    <small>{% if r.app %}<a href="/apps/{{ r.app.slug }}#reviews">{{ r.app.label }}</a> · {% endif -%}
+      {{ r.reviewedAt | short_date }}, {{ r.reviewedAt[:4] }}{% if r.userName %} · {{ r.userName }}{% endif %}
+      · version {{ r.version or "?" }}</small>
+    <span class="chip {{ 'todo' if r.state != 'replied' else '' }}">
+      {{ {"replied": "replied", "draft": "draft saved, not marked replied", "open": "no reply yet"}[r.state] }}</span></p>
+  {% if r.text %}<p>{{ r.text }}</p>{% endif %}
+  {% if r.replyText %}<p><small>Your reply: {{ r.replyText }}</small></p>
+  {% elif r.reply and r.reply.text %}<p><small>{{ "Your reply" if r.state == "replied" else "Draft" }}: {{ r.reply.text }}</small></p>{% endif %}
+  {% if r.app and r.state != "replied" %}<p><small>Reply in {{ reply_where[r.app.store] }}.</small></p>{% endif %}
+</blockquote>

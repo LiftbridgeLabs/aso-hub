@@ -99,7 +99,7 @@ def seed_keywords(conn, cfg) -> None:
                                                                "ratingCount": 38 if app.slug == "lumen-ios" else 9}})
             reviews = [{"reviewId": f"{app.slug}-r1", "score": 5, "title": "Does what it says",
                         "text": "Simple, fast, and nothing extra.", "reviewedAt": day_str(9) + "T12:00:00Z",
-                        "version": "1.3", "repliedAt": day_str(8)}]
+                        "version": "1.3", "repliedAt": day_str(8), "userName": "river_reader"}]
             if app.slug == "lumen-ios":  # one review waiting for a reply raises a to-do
                 reviews.append({"reviewId": "lumen-r2", "score": 4, "title": "Great, one wish",
                                 "text": "Would love a widget.", "reviewedAt": day_str(1) + "T09:30:00Z",

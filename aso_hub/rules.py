@@ -138,7 +138,7 @@ def new_review(conn: sqlite3.Connection, app: App, cfg: dict, settings: Settings
     since = (_today() - dt.timedelta(days=REVIEW_OPEN_DAYS)).isoformat()
     reviews, _ = db.latest_snapshot(conn, "reviews", app.slug)
     for r in (reviews or {}).get("reviews", []):
-        if r["reviewedAt"][:10] < since or r.get("repliedAt"):
+        if r["reviewedAt"][:10] < since or asobeast.reply_state(r) == "replied":
             continue
         text = (r.get("title") or "").strip()
         body = (r.get("text") or "").strip()

@@ -101,16 +101,10 @@
     <small>{% if app.store == "google_play" %}Google Play isn't showing a star rating yet.{% else %}No ratings yet.{% endif %}</small>
     {% endif %}
   </div>
+  <p class="note"><a href="/reviews">All apps' reviews</a></p>
   <div class="reviews">
-  {% for r in ratings.reviews %}
-  <blockquote class="review">
-    <p><span class="stars">{{ "★" * r.score }}{{ "☆" * (5 - r.score) }}</span> <strong>{{ r.title or "" }}</strong>
-      <small>{{ r.reviewedAt | short_date }} · version {{ r.version or "?" }}
-        · {{ "replied" if r.repliedAt else "no reply yet" }}</small></p>
-    {% if r.text %}<p>{{ r.text }}</p>{% endif %}
-  </blockquote>
-  {% else %}
-  <p class="empty">No reviews in the last 60 days.</p>
+  {% for r in ratings.reviews %}{% include "_review.html" %}{% else %}
+  <p class="empty">No reviews yet.</p>
   {% endfor %}
   </div>
 </section>

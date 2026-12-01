@@ -264,3 +264,41 @@ def test_overview_says_when_no_keyword_moved(cfg):
     conn.close()
     home = page.get("/").text
     assert "Keyword moves, US public search, 7 days" in home and "No moves in the keywords shown here." in home
+
+
+@pytest.mark.parametrize("extra, state", [
+    ({"repliedAt": None}, "open"),
+    ({"repliedAt": "2026-10-27T10:00:00Z"}, "replied"),                        # a Google Play reply
+    ({"repliedAt": None, "reply": {"text": "", "repliedAt": "2026-10-27T10:00:00Z"}}, "replied"),  # marked in AsoBeast
+    ({"repliedAt": None, "reply": {"text": "Thanks!", "repliedAt": None}}, "draft"),
+])
+def test_reply_state(extra, state):
+    assert asobeast.reply_state(review("r1", 5, "2026-10-26") | extra) == state
+
+
+def test_a_review_marked_replied_raises_no_todo(cfg, conn, monkeypatch):
+    monkeypatch.setattr(rules, "_today", lambda: TODAY)
+    marked = review("r1", 2, "2026-10-26") | {"reply": {"text": "", "repliedAt": "2026-10-27T10:00:00Z"}}
+    save(conn, "reviews", "lumen-ios", {"reviews": [marked]})
+    assert rules.findings(only(cfg, "new_review"), conn) == []
+
+
+def test_reviews_page_lists_every_app_and_filters(cfg):
+    page = TestClient(web.app)
+    assert "No reviews yet." in page.get("/reviews").text
+
+    conn = db.connect(cfg.database_path)
+    save(conn, "reviews", "lumen-ios", {"total": 140, "reviews": [
+        review("r1", 5, "2026-08-01", replied=True) | {"title": "Old favorite"}]})
+    save(conn, "reviews", "lumen-android", {"reviews": [
+        review("r2", 2, "2026-10-26") | {"title": "Crashes <b>often</b>"}]})
+    save(conn, "app", "lumen-ios", {"latestSnapshot": {"ratingAvg": 5, "ratingCount": 1}})  # the app page needs it
+    conn.close()
+
+    everything = page.get("/reviews").text
+    assert everything.index("Crashes &lt;b&gt;often") < everything.index("Old favorite")  # newest first, escaped
+    assert "All (2)" in everything and "Not replied (1)" in everything and "Only the newest 100" in everything
+    waiting = page.get("/reviews?unanswered=1").text
+    assert "Crashes" in waiting and "Old favorite" not in waiting
+    assert "Reply in Play Console" in waiting
+    assert "Old favorite" in page.get("/apps/lumen-ios").text

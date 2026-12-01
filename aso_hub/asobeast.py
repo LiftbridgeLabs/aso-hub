@@ -104,7 +104,7 @@ def pull(conn: sqlite3.Connection, settings: Settings, client: Client | None = N
             ("compare", app.slug, client.get(f"/apps/{aid}/keywords/compare")),
             ("rankings", app.slug, client.get(f"/apps/{aid}/rankings",
                                               {"from": rankings_from, "to": today.isoformat()})),
-            ("reviews", app.slug, client.get(f"/apps/{aid}/reviews", {"from": reviews_from, "limit": 100})),
+            ("reviews", app.slug, client.get(f"/apps/{aid}/reviews", {"limit": 100})),
             ("ratings", app.slug, client.get(f"/apps/{aid}/ratings-history",
                                              {"from": reviews_from, "to": today.isoformat()})),
         ]
@@ -125,6 +125,15 @@ def pull(conn: sqlite3.Connection, settings: Settings, client: Client | None = N
     if discovered:
         message += f" ({len(discovered)} added from AsoBeast)"
     return message + (f"; not tracked in AsoBeast: {', '.join(missing)}" if missing else "")
+
+
+def reply_state(review: dict) -> str:
+    """"replied", "draft" or "open". A Google Play reply is on the review itself;
+    what you mark or write in AsoBeast for any review sits under `reply`."""
+    reply = review.get("reply") or {}
+    if review.get("repliedAt") or reply.get("repliedAt"):
+        return "replied"
+    return "draft" if (reply.get("text") or "").strip() else "open"
 
 
 def is_hidden(keyword: dict, prefs: dict) -> bool:
