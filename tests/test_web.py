@@ -119,3 +119,17 @@ def test_search_impressions_show_and_older_days_are_dashes(cfg, page):
     assert "Seen in App Store search" in home and ">123<" in home and "Oct 26 to Oct 26" in home
     app_page = page.get("/apps/lumen-ios").text
     assert "from Oct 26 on" in app_page and "<th>Seen in search</th>" in app_page
+
+
+def test_a_search_part_total_has_no_holes(cfg):
+    conn = db.connect(cfg.database_path)
+    add_sales_day(conn, "2026-10-27", {(LUMEN, "US", "iPhone", "first_time_units"): 1})
+    # Oct 22 can't be split, between two days that can: only the days after it are counted.
+    for day, search in (("2026-10-21", 4), ("2026-10-22", None), ("2026-10-23", 6)):
+        rows = {(day, "US", "iPhone", "impressions"): (10, 8)}
+        if search:
+            rows[(day, "US", "iPhone", "search_impressions")] = (search, search)
+        add_analytics(conn, LUMEN, metrics.DISCOVERY, day, rows)
+    funnel = web.store_numbers(conn, cfg.app("lumen-ios"))["funnel"]
+    conn.close()
+    assert (funnel["search"], funnel["search_since"], funnel["search_share"]) == (6, "2026-10-23", None)

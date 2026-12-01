@@ -157,9 +157,12 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
             "conversion": _ratio(shown["downloads"], shown["impressions"]),
         }
         first, last = analytics_window
-        partial = any(first <= d <= last for d in unsplit)
-        known = [d for d in search if first <= d <= last]
-        seen = metrics.sum_range(search, first, last) if known or not partial else None
+        gaps = [d for d in unsplit if first <= d <= last]
+        partial = bool(gaps)
+        # A part total starts after the last day that can't be split, so the dates it names have no holes.
+        start = metrics.shift(max(gaps), 1) if gaps else first
+        known = [d for d in search if start <= d <= last]
+        seen = metrics.sum_range(search, start, last) if known or not partial else None
         funnel |= {"search": seen,
                    "search_since": min(known) if known and partial else None,
                    "search_share": None if partial else _ratio(seen, shown["impressions"])}
