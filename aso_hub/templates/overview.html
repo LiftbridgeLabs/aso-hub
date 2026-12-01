@@ -74,15 +74,19 @@
       </div>
     {% endif %}
 
-    {% if c.moves %}
+    {% if c.moves or c.ranked %}
     <div>
       <p class="section-label">Keyword moves, {{ c.market | upper }}, 7 days</p>
+      {% if c.moves %}
       <ul class="moves">
         {% for m in c.moves %}
         <li><span class="{{ 'up' if m.change > 0 else 'down' }}">{{ '▲' if m.change > 0 else '▼' }}</span>
           <span class="kw">{{ m.text }}</span> <small>{{ m.before | pos }} → {{ m.after | pos }}</small></li>
         {% endfor %}
       </ul>
+      {% else %}
+      <p class="note">No moves in the keywords shown here.</p>
+      {% endif %}
     </div>
     {% endif %}
 

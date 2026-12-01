@@ -214,6 +214,7 @@ def overview(request: Request, days: int = 7):
                           "crashes": play_issues(conn, a) if a.store == "google_play" else None,
                           "market": market,
                           "moves": [m for m in asobeast.moves(conn, a, cfg.keywords, market) if m["change"]][:4],
+                          "ranked": asobeast.has_rankings(conn, a, market),
                           "todo": sum(1 for x in open_items if x["kind"] == "do"),
                           "fyi": sum(1 for x in open_items if x["kind"] == "fyi")})
         return page(request, "overview.html", cfg, conn, cards=cards, days=days)
