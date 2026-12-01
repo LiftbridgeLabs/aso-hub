@@ -71,12 +71,18 @@
         <div><div class="label">Proceeds, {{ periods[days] }}</div>
           <div class="value">{{ s.proceeds_period | money }}</div>
           <small>{{ s.proceeds_day | money }} on {{ s.analytics_day | short_date }}</small></div>
+        {% set f = s.funnel %}
+        {% if f %}
+        <div><div class="label">Seen in App Store search</div>
+          <div class="value">{{ f.search | num }}</div>
+          <small>{% if f.search is none %}not read yet{% else %}{% if f.search_since %}{{ f.search_since | short_date }} {% endif %}to {{ f.end | short_date }}{% endif %}</small></div>
+        {% endif %}
       </div>
     {% endif %}
 
     {% if c.moves or c.ranked %}
     <div>
-      <p class="section-label">Keyword moves, {{ c.market | upper }}, 7 days</p>
+      <p class="section-label">Keyword moves, {{ c.market | upper }}{{ " public search" if c.app.store == "app_store" else "" }}, 7 days</p>
       {% if c.moves %}
       <ul class="moves">
         {% for m in c.moves %}

@@ -60,6 +60,7 @@ def seed_numbers(conn, cfg) -> None:
             impressions = round(downloads * wobble(imp_per, d))
             views = round(downloads * wobble(pv_per, d))
             disc[(day, "US", "iPhone", "impressions")] = (impressions, round(impressions * .8))
+            disc[(day, "US", "iPhone", "search_impressions")] = (round(impressions * .6), round(impressions * .5))
             disc[(day, "US", "iPhone", "page_views")] = (views, round(views * .85))
             inst[(day, "US", "iPhone", "installs")] = (downloads, downloads)
             inst[(day, "US", "iPhone", "deletions")] = (round(downloads * .25), round(downloads * .25))

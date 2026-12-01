@@ -263,4 +263,4 @@ def test_overview_says_when_no_keyword_moved(cfg):
     save(conn, "rankings", "lumen-ios", {"series": [series("k1", "offline audiobook", [8] * 10)]})
     conn.close()
     home = page.get("/").text
-    assert "Keyword moves, US, 7 days" in home and "No moves in the keywords shown here." in home
+    assert "Keyword moves, US public search, 7 days" in home and "No moves in the keywords shown here." in home

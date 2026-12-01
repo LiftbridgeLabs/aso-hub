@@ -43,6 +43,10 @@
     {% if f %}
     <div class="tile"><div class="label">Impressions</div><div class="value">{{ f.impressions | num }}</div>
       <div class="sub">conversion {{ f.conversion | pct }}</div></div>
+    <div class="tile"><div class="label">Seen in App Store search</div><div class="value">{{ f.search | num }}</div>
+      <div class="sub">{% if f.search_since %}from {{ f.search_since | short_date }} on
+        {%- elif f.search_share is not none %}{{ f.search_share | pct }} of impressions
+        {%- elif f.search is none %}not read yet{% else %}&nbsp;{% endif %}</div></div>
     <div class="tile"><div class="label">Page views</div><div class="value">{{ f.page_views | num }}</div>
       <div class="sub">{{ f.view_rate | pct }} of impressions</div></div>
     {% endif %}
@@ -58,7 +62,8 @@
       <div class="sub">{% if s.downloads_deletions_period %}{{ (s.deletions_period / s.downloads_deletions_period) | pct }} of downloads{% else %}&nbsp;{% endif %}</div></div>
   </div>
   {% if f %}<p class="note">Conversion is first-time downloads ÷ impressions, as App Store Connect counts it. Page views
-    to downloads: {{ f.download_rate | pct }}.</p>{% endif %}
+    to downloads: {{ f.download_rate | pct }}. "Seen in App Store search" is Apple's count of the impressions that came
+    from search on people's devices. Apple doesn't say what they typed or where the app placed.</p>{% endif %}
   </div>
 
   {% include "_charts.html" %}
@@ -68,11 +73,11 @@
     <div class="scroll">
     <table>
       <thead><tr><th>{{ "Day" if days <= 30 else "Week" if days <= 90 else "Month" }}</th><th>Downloads</th><th>US</th>
-        <th>Impressions</th><th>Page views</th><th>Deletions</th><th>Proceeds</th></tr></thead>
+        <th>Impressions</th><th>Seen in search</th><th>Page views</th><th>Deletions</th><th>Proceeds</th></tr></thead>
       <tbody>
         {% for r in s.rows %}
         <tr><td>{{ r.label }}</td><td>{{ r.downloads | num }}</td><td>{{ r.downloads_us | num }}</td>
-          <td>{{ r.impressions | num }}</td><td>{{ r.page_views | num }}</td><td>{{ r.deletions | num }}</td>
+          <td>{{ r.impressions | num }}</td><td>{{ r.search | num }}</td><td>{{ r.page_views | num }}</td><td>{{ r.deletions | num }}</td>
           <td>{{ r.proceeds | money }}</td></tr>
         {% endfor %}
       </tbody>
@@ -136,7 +141,8 @@
   </tbody>
 </table>
 </div>
-<p class="note">Popularity and difficulty are on a 0 to 10 scale. "Week" is places moved in 7 days (▲ up). "In the
+<p class="note">{% if app.store == "app_store" %}Positions come from Apple's public search, which can differ from what the
+  App Store app shows. {% endif %}Popularity and difficulty are on a 0 to 10 scale. "Week" is places moved in 7 days (▲ up). "In the
   listing" names the field holding the whole phrase; otherwise it checks each word against the fields the store
   searches{% if t.other_languages %}, including the {{ t.other_languages | join(", ") }} keyword field this store
   also reads{% endif %}.

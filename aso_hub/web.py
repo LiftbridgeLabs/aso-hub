@@ -125,6 +125,9 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
     # Total counts, not unique devices: what App Store Connect and ASO Atlas show.
     impressions = db.daily_totals(conn, apple_id, "impressions")
     page_views = db.daily_totals(conn, apple_id, "page_views")
+    search = db.daily_totals(conn, apple_id, "search_impressions")
+    # Days saved before the hub counted search impressions can't say how many came from search.
+    unsplit = [d for d in impressions if d not in search]
     deletions = db.daily_totals(conn, apple_id, "deletions")
     proceeds = db.daily_totals(conn, apple_id, "proceeds_usd")
     sales_day = metrics.latest_sales_day(conn)
@@ -153,16 +156,25 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
             "download_rate": _ratio(shown["downloads"], shown["page_views"]),
             "conversion": _ratio(shown["downloads"], shown["impressions"]),
         }
+        first, last = analytics_window
+        partial = any(first <= d <= last for d in unsplit)
+        known = [d for d in search if first <= d <= last]
+        seen = metrics.sum_range(search, first, last) if known or not partial else None
+        funnel |= {"search": seen,
+                   "search_since": min(known) if known and partial else None,
+                   "search_share": None if partial else _ratio(seen, shown["impressions"])}
 
     rows = []
     for label, first, last in metrics.buckets(sales_day, days):
         ready = bool(analytics_day and analytics_since and first <= analytics_day and last >= analytics_since)
         deletions_ready = ready and deletions_day is not None and first <= deletions_day
+        split = ready and not any(first <= d <= last for d in unsplit)
         rows.append({"label": label, "first": first, "last": last,
                      "downloads": metrics.sum_range(downloads, first, last),
                      "downloads_us": metrics.sum_range(downloads_us, first, last),
                      "impressions": metrics.sum_range(impressions, first, last) if ready else None,
                      "page_views": metrics.sum_range(page_views, first, last) if ready else None,
+                     "search": metrics.sum_range(search, first, last) if split else None,
                      "deletions": metrics.sum_range(deletions, first, last) if deletions_ready else None,
                      "proceeds": metrics.sum_range(proceeds, first, last) if ready else None})
     downloads_period = metrics.sum_range(downloads, *sales_window)

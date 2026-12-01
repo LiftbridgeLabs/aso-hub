@@ -177,6 +177,8 @@ to this project. A failed pull shows a banner with the reason.
 |---|---|---|
 | First-time downloads | Sales and Trends daily report **and** the App Downloads analytics report | The larger of the two each day, as ASO Atlas does: each misses some on some days. Sales units are product types 1, 1F, 1T, F1 and the 1E variants; updates and in-app purchases are left out. |
 | Impressions, page views | App Store Discovery and Engagement report | Pages show total counts (what App Store Connect and ASO Atlas show). The page-view spike rule uses unique devices, so one person reloading the page isn't a spike. |
+| Seen in App Store search | App Store Discovery and Engagement report, `Source Type` | The impressions Apple counted as coming from search on people's devices. No search terms or positions. Days saved before the hub counted them show a dash once Apple no longer offers their files. |
+| Keyword positions | AsoBeast | For Apple apps these come from Apple's public search, which can differ from what the App Store app shows. |
 | Deletions | App Store Installation and Deletion report | Can end a day earlier than the impressions report. |
 | Proceeds | App Store Purchases report, `Proceeds in USD` | Apple's own dollar figure. ASO Atlas differs by a few cents on some days ($2.83 vs $2.78), probably its own currency rates. |
 | Conversion | downloads ÷ impressions | Same as App Store Connect and ASO Atlas. |

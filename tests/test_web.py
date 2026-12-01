@@ -102,3 +102,20 @@ def test_top_bar_shows_store_icons_only_over_https(cfg, page):
     assert 'src="https://is1-ssl.mzstatic.com/x.png"' in text
     assert "javascript:" not in text
     assert '<a href="/apps/lumen-ios" aria-current="page">' in text
+
+
+def test_search_impressions_show_and_older_days_are_dashes(cfg, page):
+    conn = db.connect(cfg.database_path)
+    add_sales_day(conn, "2026-10-27", {(LUMEN, "US", "iPhone", "first_time_units"): 1})
+    # Oct 20 was saved before the hub counted search impressions; Oct 26 after.
+    add_analytics(conn, LUMEN, metrics.DISCOVERY, "2026-10-21", {
+        ("2026-10-21", "US", "iPhone", "impressions"): (300, 200)})
+    add_analytics(conn, LUMEN, metrics.DISCOVERY, "2026-10-27", {
+        ("2026-10-26", "US", "iPhone", "impressions"): (500, 400),
+        ("2026-10-26", "US", "iPhone", "search_impressions"): (123, 100)})
+    conn.close()
+
+    home = page.get("/").text
+    assert "Seen in App Store search" in home and ">123<" in home and "Oct 26 to Oct 26" in home
+    app_page = page.get("/apps/lumen-ios").text
+    assert "from Oct 26 on" in app_page and "<th>Seen in search</th>" in app_page

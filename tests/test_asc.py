@@ -40,7 +40,8 @@ def test_reads_each_report_kind():
     ]), asc.new_totals())
     assert totals[("2026-10-27", "US", "iPhone", "impressions")] == [10.0, 7.0]
     assert totals[("2026-10-27", "US", "iPhone", "page_views")] == [5.0, 2.0]
-    assert len(totals) == 2
+    assert totals[("2026-10-27", "US", "iPhone", "search_impressions")] == [10.0, 7.0]
+    assert len(totals) == 3
 
     totals = asc.add_report("App Store Installation and Deletion Standard", tsv(INSTALLS_HEADER, [
         install_row("2026-10-26", "Install", "GB", 3), install_row("2026-10-26", "Delete", "GB", 1),
@@ -261,3 +262,38 @@ def test_one_apps_failure_doesnt_stop_the_apps_after_it(conn, cfg, monkeypatch):
     with pytest.raises(asc.AscError, match=r"Bad \(Apple\): Apple stopped"):
         collect._pull_asc(settings, conn)
     assert read == ["222"]
+
+
+def test_files_saved_without_search_impressions_are_read_once_more(conn, client, apple):
+    old, report = "2026-10-01", metrics.DISCOVERY
+    add_analytics(conn, "111", report, old, {("2026-09-30", "US", "iPhone", "impressions"): (9, 8)})
+    original = apple.__call__
+
+    def discovery_files(request):
+        parts = request.url.path.split("/")
+        if request.url.host.endswith("amazonaws.com") and REPORT_NAMES[int(parts[2])] == report:
+            return httpx.Response(200, content=tsv(DISCOVERY_HEADER, [
+                discovery_row("2026-09-30", "Impression", "US", 9, 8)]))
+        return original(request)
+
+    client._files._transport = httpx.MockTransport(discovery_files)
+    today = dt.date(2026, 10, 28)
+    asc.pull_app(conn, client, "111", today)
+    assert db.daily_totals(conn, "111", "search_impressions")["2026-09-30"] == 9
+    apple.calls.clear()
+    asc.pull_app(conn, client, "111", today)
+    assert not [r for r in apple.calls if r.url.path.endswith(f"_{old}/segments")]  # once is enough
+
+
+def test_an_empty_second_read_keeps_the_saved_numbers(conn, client, apple):
+    add_analytics(conn, "111", metrics.DISCOVERY, "2026-10-01",
+                  {("2026-09-30", "US", "iPhone", "impressions"): (9, 8)})
+    asc.pull_app(conn, client, "111", dt.date(2026, 10, 28))  # the fake's files have no rows
+    assert db.daily_totals(conn, "111", "impressions") == {"2026-09-30": 9}
+
+
+def test_only_search_rows_count_as_search():
+    browse = discovery_row("2026-10-27", "Impression", "US", 4, 3)
+    browse[DISCOVERY_HEADER.index("Source Type")] = "App Store browse"
+    totals = asc.add_report(metrics.DISCOVERY, tsv(DISCOVERY_HEADER, [browse]), asc.new_totals())
+    assert totals[("2026-10-27", "US", "iPhone", "search_impressions")] == [0.0, 0.0]

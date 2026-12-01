@@ -17,6 +17,7 @@ import httpx
 import jwt
 
 from . import db
+from .metrics import DISCOVERY
 
 API = "https://api.appstoreconnect.apple.com"
 # Apple revises recent days for a while; re-read files this new on every pull.
@@ -41,7 +42,14 @@ def _downloads(row: dict) -> list[tuple[str, float, float | None]]:
 
 def _discovery(row: dict) -> list[tuple[str, float, float | None]]:
     kind = {"Impression": "impressions", "Page view": "page_views"}.get(row["Event"])
-    return [(kind, _num(row["Counts"]), _num(row["Unique Counts"]))] if kind else []
+    if not kind:
+        return []
+    entries = [(kind, _num(row["Counts"]), _num(row["Unique Counts"]))]
+    if kind == "impressions":
+        # Saved even when zero, so a file read for it can be told from one read before the hub did.
+        searched = row["Source Type"].strip().lower() == "app store search"
+        entries.append(("search_impressions", *((entries[0][1], entries[0][2]) if searched else (0.0, 0.0))))
+    return entries
 
 
 def _installs(row: dict) -> list[tuple[str, float, float | None]]:
@@ -188,17 +196,24 @@ def pull_app(conn: sqlite3.Connection, client: Client, app_id: str, today: dt.da
 
     saved = {(r["report"], r["processing_date"]) for r in conn.execute(
         "SELECT report, processing_date FROM asc_instances WHERE app_id = ?", (app_id,))}
+    # Files read before the hub counted search impressions are read once more, while Apple still has them.
+    unsplit = {r["processing_date"] for r in conn.execute(
+        "SELECT processing_date FROM asc_rows WHERE app_id = ? AND report = ? GROUP BY processing_date "
+        "HAVING SUM(metric = 'impressions') > 0 AND SUM(metric = 'search_impressions') = 0", (app_id, DISCOVERY))}
     read = 0
     for name in REPORTS:
         instances = client.paged(f"/v1/analyticsReports/{reports[name]}/instances",
                                  {"filter[granularity]": "DAILY", "limit": 200})
         for inst in instances:
             day = inst["attributes"]["processingDate"]
-            if (name, day) in saved and day < refresh_from:
+            again = name == DISCOVERY and day in unsplit
+            if (name, day) in saved and day < refresh_from and not again:
                 continue
             totals = new_totals()
             for seg in client.paged(f"/v1/analyticsReportInstances/{inst['id']}/segments"):
                 add_report(name, client.download(seg["attributes"]["url"]), totals)
+            if again and not any(metric == "search_impressions" for *_, metric in totals):
+                continue  # nothing new in it: keep what's saved
             save_instance(conn, app_id, name, day, inst["id"], totals)
             read += 1
     return read
