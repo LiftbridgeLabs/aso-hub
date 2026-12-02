@@ -4,7 +4,7 @@ import json
 import httpx
 import pytest
 
-from aso_hub import db, notify
+from aso_hub import db, keywords, notify
 
 WEBHOOK = "https://discord.com/api/webhooks/123/secret-part"
 
@@ -41,8 +41,8 @@ def add_asobeast(conn, items):
         db.save_snapshot(conn, "2026-10-28", "actions", "all", {"items": items})
 
 
-def beast_item(iid, status="OPEN", reopen=0):
-    return {"id": iid, "rule": "keyword.defend", "status": status, "priority": "high", "reopenCount": reopen,
+def beast_item(iid, status="OPEN", reopen=0, rule="keyword.push_to_top10"):
+    return {"id": iid, "rule": rule, "status": status, "priority": "high", "reopenCount": reopen,
             "firstSeenAt": "2026-10-25T03:09:08Z", "scope": {"appId": "a2", "country": "us", "keywordText": "x"},
             "evidence": {}}
 
@@ -58,13 +58,23 @@ def test_new_todos_post_once(hooked, conn):
     [post] = discord.posts
     text = post["content"]
     assert text.startswith("**ASO Hub: 2 new to-dos**")
-    assert text.index("Defend a keyword") < text.index("Title us:k1")  # high before low
+    assert text.index("Push a keyword into the top 10") < text.index("Title us:k1")  # high before low
     assert "Title us:k2" not in text                                    # worth knowing stays on the page
     assert text.endswith("<http://localhost:8690/actions>")
     assert post["allowed_mentions"] == {"parse": []} and post["flags"] == 4
 
     assert notify.send(conn, hooked, transport) == "no new to-dos"
     assert len(discord.posts) == 1
+
+
+def test_defend_a_keyword_is_worth_knowing_not_a_to_do(hooked, conn):
+    add_asobeast(conn, [beast_item("b1", rule="keyword.defend")])
+    discord = FakeDiscord()
+
+    assert notify.send(conn, hooked, httpx.MockTransport(discord)) == "no new to-dos"
+    assert discord.posts == []
+    [item] = keywords.asobeast_actions(conn, hooked)
+    assert item["kind"] == "fyi" and item["priority"] == "low"
 
 
 def test_a_reopened_action_posts_again(hooked, conn):

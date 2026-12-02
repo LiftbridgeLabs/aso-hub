@@ -27,6 +27,10 @@ ACTION_TITLES = {
     "listing.ship_update": "Ship a listing update",
 }
 
+# Rules that report good news or a swing, not a job: shown under "Worth knowing", never posted as a to-do.
+# "Defend a keyword" fires on every rise, including a one-day bounce in a keyword that moves a lot.
+FYI_RULES = {"keyword.defend"}
+
 
 def field_name(field: str) -> str:
     return FIELD_NAMES.get(field, field[:1].upper() + field[1:])
@@ -158,7 +162,9 @@ def asobeast_actions(conn: sqlite3.Connection, settings: Settings, app_slug: str
         if item.get("status") not in ("OPEN", "SNOOZED") or (app_slug and slug != app_slug):
             continue
         app = settings.app(slug) if slug else None
-        out.append({"source": "asobeast", "kind": "do", "priority": item.get("priority", "low"),
+        fyi = item["rule"] in FYI_RULES
+        out.append({"source": "asobeast", "kind": "fyi" if fyi else "do",
+                    "priority": "low" if fyi else item.get("priority", "low"),
                     "title": ACTION_TITLES.get(item["rule"], item["rule"]), "detail": _action_detail(item),
                     "first_seen": item.get("firstSeenAt", ""), "app_slug": slug,
                     "app_label": app.label if app else (item.get("scope") or {}).get("appName", ""),

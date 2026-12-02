@@ -32,7 +32,7 @@ def open_todos(conn: sqlite3.Connection, settings: Settings) -> list[dict]:
                     "priority": r["priority"], "title": r["title"], "detail": r["detail"],
                     "app_label": app.label if app else r["app_slug"], "link": r["link"]})
     for item in keywords.asobeast_actions(conn, settings):
-        if not item["snoozed"]:
+        if not item["snoozed"] and item["kind"] == "do":
             # The link to AsoBeast is the same for every item, so the Actions page link covers it.
             out.append(item | {"alert_key": f"asobeast:{item['id']}:{item['reopen_count']}", "link": None})
     out.sort(key=lambda i: PRIORITY_ORDER.get(i["priority"], 3))
