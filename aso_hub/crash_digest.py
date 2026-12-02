@@ -273,19 +273,23 @@ def _crash_numbers(settings: Settings, conn: sqlite3.Connection, app: App, week:
 def _add_diagnostics(settings: Settings, app: App, week: Week, section: Section,
                      client: asc.Client | None) -> None:
     """Hangs, slow launches and TestFlight crashes, when the crash review key is saved. A problem
-    here never hides the crash numbers: it is added to the message as a note."""
-    key = settings.read_secret(settings.asc_crash_key_path)
-    if client is None and not (settings.asc_crash_key_id and key):
-        return
+    here never hides the crash numbers: it is added to the message and reported to the admin."""
     try:
+        key = settings.read_secret(settings.asc_crash_key_path)
+        if client is None and not (settings.asc_crash_key_id and key):
+            return
         client = client or diagnostics.client_for(settings.asc_issuer_id, settings.asc_crash_key_id, key)
-        section.lines += diagnostics.lines(diagnostics.review(client, app.apple_id, week.start, week.end))
+        result = diagnostics.review(client, app.apple_id, week.start, week.end)
+        section.lines += diagnostics.lines(result)
+        if result.notes:  # part of it was refused: lines() already says what
+            section.error = section.error or result.notes[0]
+        return
     except asc.AscError as e:
         reason = str(e)
     except httpx.HTTPError as e:
         reason = f"couldn't reach Apple ({type(e).__name__})"
-    else:
-        return
+    except (OSError, UnicodeError):
+        reason = "the saved crash review key couldn't be read"
     section.lines.append(f"Couldn't read Apple's build diagnostics: {reason}")
     section.error = section.error or reason
 

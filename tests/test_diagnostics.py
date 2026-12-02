@@ -38,7 +38,7 @@ class FakeApple:
                 "included": [{"type": "preReleaseVersions", "id": "p1", "attributes": {"version": "1.4"}}]})
         if path == "/v1/builds/b2/diagnosticSignatures":
             kind = request.url.params["filter[diagnosticType]"]
-            data = [{"attributes": {"signature": "Player.seek() blocked the main thread", "weight": 41.5,
+            data = [{"attributes": {"signature": "Player.seek() blocked the main thread", "weight": 0.415,
                                     "diagnosticType": "HANGS"}}] if kind == "HANGS" else []
             return httpx.Response(200, json={"data": data})
         if path == "/v1/builds/b1/diagnosticSignatures":
@@ -65,12 +65,12 @@ def client(apple):
 def test_review_reads_builds_signatures_and_testflight_crashes(client, apple):
     r = diagnostics.review(client, "1000000001", WEEK_START, WEEK_END)
     assert r.builds == ["1.4 (41)", "40"]
-    assert [(s.kind, s.weight, s.build) for s in r.signatures] == [("HANGS", 41.5, "1.4 (41)")]
+    assert [(s.kind, s.weight, s.build) for s in r.signatures] == [("HANGS", 0.415, "1.4 (41)")]
     assert r.testflight_crashes == 2
     assert diagnostics.lines(r) == [
         "Newest builds: 1.4 (41), 40.",
         "Top diagnostics:",
-        "• Hang: Player.seek() blocked the main thread · 41.5% of reports, 1.4 (41)",
+        "• Hang: Player.seek() blocked the main thread · 42% of reports, 1.4 (41)",
         "TestFlight: 2 crash reports from testers this week."]
     assert {m for m, _ in apple.seen} == {"GET"}
 
@@ -132,3 +132,24 @@ def test_a_diagnostics_problem_alerts_admin_but_keeps_the_crash_numbers(conn, di
     assert "Couldn't read Apple's build diagnostics" in discord.posts[0][1]
     assert "Lumen, iOS (Apple)" in discord.posts[1][1]
     assert json.dumps(discord.posts).count("BEGIN") == 0
+
+
+def test_a_part_refused_still_alerts_admin(conn, digest_cfg, apple):  # noqa: F811
+    apple.status["/v1/builds/b2/diagnosticSignatures"] = 403
+    partly = diagnostics.client_for("issuer", "KEY2", make_key(), transport=httpx.MockTransport(apple))
+    discord = FakeDiscord()
+    cfg = dataclasses.replace(digest_cfg, asc_crash_key_id="KEY2")
+    ok = crash_digest.run(cfg, conn, today=TODAY, asc_client=FakeAsc({}), diag_client=partly,
+                          play_client=FakePlay([], []), transport=httpx.MockTransport(discord))
+    assert not ok and "No crashes reported" in discord.posts[0][1] and len(discord.posts) == 2
+
+
+def test_an_unreadable_key_file_keeps_the_digest(conn, digest_cfg, tmp_path):  # noqa: F811
+    bad = tmp_path / "crash.p8"
+    bad.write_bytes(b"\xff\xfe\x00")
+    discord = FakeDiscord()
+    cfg = dataclasses.replace(digest_cfg, asc_crash_key_id="KEY2", asc_crash_key_path=bad)
+    ok = crash_digest.run(cfg, conn, today=TODAY, asc_client=FakeAsc({}), play_client=FakePlay([], []),
+                          transport=httpx.MockTransport(discord))
+    assert not ok and "No crashes reported" in discord.posts[0][1]
+    assert "saved crash review key couldn't be read" in discord.posts[0][1]
