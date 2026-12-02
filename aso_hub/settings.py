@@ -51,6 +51,9 @@ class Settings:
     asc_key_id: str | None = None
     asc_key_path: Path | None = None
     asc_vendor_number: str | None = None
+    # A second key (Developer role) for build diagnostics; the issuer id is the same team's.
+    asc_crash_key_id: str | None = None
+    asc_crash_key_path: Path | None = None
     asobeast_url: str = "http://asobeast-api:4000"
     asobeast_token_file: Path | None = None
     discord_webhook_file: Path | None = None
@@ -115,6 +118,8 @@ def load(config_path: Path | None = None) -> Settings:
         asc_key_id=os.environ.get("ASC_KEY_ID"),
         asc_key_path=_path("ASC_KEY_PATH"),
         asc_vendor_number=os.environ.get("ASC_VENDOR_NUMBER"),
+        asc_crash_key_id=os.environ.get("ASC_CRASH_KEY_ID"),
+        asc_crash_key_path=_path("ASC_CRASH_KEY_PATH"),
         asobeast_url=(os.environ.get("ASOBEAST_URL") or "http://asobeast-api:4000").rstrip("/"),
         asobeast_token_file=_path("ASOBEAST_TOKEN_FILE"),
         discord_webhook_file=_path("DISCORD_WEBHOOK_FILE"),

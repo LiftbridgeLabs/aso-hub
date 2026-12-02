@@ -10,9 +10,11 @@ import sqlite3
 from . import crypto, db, discover
 from .settings import STORED, App, Settings
 
-IDS = ("asc_issuer_id", "asc_key_id", "asc_vendor_number", "play_bucket", "asobeast_url", "asobeast_web_url")
+IDS = ("asc_issuer_id", "asc_key_id", "asc_vendor_number", "asc_crash_key_id", "play_bucket", "asobeast_url",
+       "asobeast_web_url")
 # Settings field -> the name its secret is saved under.
-SECRET_FIELDS = {"asc_key_path": "asc-key.p8", "google_key_path": "google-play.json",
+SECRET_FIELDS = {"asc_key_path": "asc-key.p8", "asc_crash_key_path": "asc-crash-key.p8",
+                 "google_key_path": "google-play.json",
                  "asobeast_token_file": "asobeast-token", "discord_webhook_file": "discord-webhook"}
 
 

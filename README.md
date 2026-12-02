@@ -294,11 +294,22 @@ build diagnostics (hangs, slow launches) and TestFlight crash feedback answer
 403 to a Sales key. Google counts every crash its users' phones report, with no
 minimum.
 
+**Crash review key (optional, 2.2).** A second App Store Connect key with the
+Developer role, saved under Settings > Connections, adds build diagnostics to
+the digest: hang, slow-launch and heavy-disk-write signatures for the newest
+builds, and the week's TestFlight crash reports. It is separate from the Sales
+key, uses the same issuer id, and the hub's client for it is limited in code to
+reading builds, diagnostic signatures and TestFlight crash submissions: any
+other path is refused before a request is made. Apple only fills diagnostics
+from people who share analytics, and its API does not include production crash
+logs, so those stay in Xcode. If Apple refuses the key, the digest says so and
+alerts the admin webhook; the crash numbers above still post.
+
 ## Settings in files (optional)
 
 Everything above can also come from files and environment variables, which the
 app's Settings override: `config.toml` (`HUB_CONFIG`) for apps and rules;
-`ASC_ISSUER_ID`, `ASC_KEY_ID`, `ASC_VENDOR_NUMBER`, `ASC_KEY_PATH`,
+`ASC_ISSUER_ID`, `ASC_KEY_ID`, `ASC_VENDOR_NUMBER`, `ASC_KEY_PATH`, `ASC_CRASH_KEY_ID`, `ASC_CRASH_KEY_PATH`,
 `GOOGLE_KEY_PATH`, `PLAY_BUCKET`, `ASOBEAST_URL`, `ASOBEAST_WEB_URL`,
 `ASOBEAST_TOKEN_FILE`, `DISCORD_WEBHOOK_FILE`, `ALERTS_WEBHOOK_DIR`
 (`alerts-<app>` files). Others: `ASO_HUB_URL`, `ASO_HUB_ALLOWED_HOSTS`,

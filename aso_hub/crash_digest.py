@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from . import asc, db, notify, overlay, play
+from . import asc, db, diagnostics, notify, overlay, play
 from .settings import App, Settings
 
 LIMIT = notify.LIMIT
@@ -182,7 +182,8 @@ def _webhook(settings: Settings, name: str) -> str | None:
 
 
 def run(settings: Settings, conn: sqlite3.Connection, today: dt.date | None = None, dry_run: bool = False,
-        again: bool = False, asc_client: asc.Client | None = None, play_client: play.Client | None = None,
+        again: bool = False, asc_client: asc.Client | None = None, diag_client: asc.Client | None = None,
+        play_client: play.Client | None = None,
         transport: httpx.BaseTransport | None = None) -> bool:
     """Post this week's digests. Returns False if anything failed (and says so in #alerts)."""
     settings = overlay.effective(settings, conn)
@@ -211,7 +212,7 @@ def run(settings: Settings, conn: sqlite3.Connection, today: dt.date | None = No
                 sections = []
                 for app in (a for a in settings.apps if a.name == name):
                     if app.store == "app_store":
-                        sections.append(_apple(settings, conn, app, week, asc_client))
+                        sections.append(_apple(settings, conn, app, week, asc_client, diag_client))
                     else:
                         sections.append(_google(settings, app, week, top, play_client))
                 text = message(name, week, sections)
@@ -241,7 +242,15 @@ def run(settings: Settings, conn: sqlite3.Connection, today: dt.date | None = No
     return not failures
 
 
-def _apple(settings: Settings, conn: sqlite3.Connection, app: App, week: Week, client: asc.Client | None) -> Section:
+def _apple(settings: Settings, conn: sqlite3.Connection, app: App, week: Week, client: asc.Client | None,
+           diag_client: asc.Client | None = None) -> Section:
+    section = _crash_numbers(settings, conn, app, week, client)
+    _add_diagnostics(settings, app, week, section, diag_client)
+    return section
+
+
+def _crash_numbers(settings: Settings, conn: sqlite3.Connection, app: App, week: Week,
+                   client: asc.Client | None) -> Section:
     try:
         if client is None:
             key = settings.read_secret(settings.asc_key_path)
@@ -259,6 +268,26 @@ def _apple(settings: Settings, conn: sqlite3.Connection, app: App, week: Week, c
         # Network errors can carry a report file's presigned link; keep only the kind.
         return apple_section(conn, app, week, pull_error=f"couldn't reach Apple ({type(e).__name__})")
     return apple_section(conn, app, week)
+
+
+def _add_diagnostics(settings: Settings, app: App, week: Week, section: Section,
+                     client: asc.Client | None) -> None:
+    """Hangs, slow launches and TestFlight crashes, when the crash review key is saved. A problem
+    here never hides the crash numbers: it is added to the message as a note."""
+    key = settings.read_secret(settings.asc_crash_key_path)
+    if client is None and not (settings.asc_crash_key_id and key):
+        return
+    try:
+        client = client or diagnostics.client_for(settings.asc_issuer_id, settings.asc_crash_key_id, key)
+        section.lines += diagnostics.lines(diagnostics.review(client, app.apple_id, week.start, week.end))
+    except asc.AscError as e:
+        reason = str(e)
+    except httpx.HTTPError as e:
+        reason = f"couldn't reach Apple ({type(e).__name__})"
+    else:
+        return
+    section.lines.append(f"Couldn't read Apple's build diagnostics: {reason}")
+    section.error = section.error or reason
 
 
 def _google(settings: Settings, app: App, week: Week, top: int, client: play.Client | None) -> Section:

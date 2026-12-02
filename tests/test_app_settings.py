@@ -250,3 +250,26 @@ def test_a_hidden_apps_address_isnt_reused(cfg, hub):
     post(hub, "/settings/apps/add", name="Twin", store="app_store", store_id="222222222")
     post(hub, "/settings/apps/show", store_id="111111111")
     assert {a.slug for a in now_settings(cfg).apps} >= {"twin-ios", "twin-2-ios"}
+
+
+def test_the_crash_review_key_is_saved_encrypted_and_kept_apart_from_the_sales_key(cfg, hub):
+    post(hub, "/settings/connections/save", which="asc", asc_issuer_id="issuer-1", asc_key_id="SALES1",
+         asc_vendor_number="123", key=P8)
+    post(hub, "/settings/connections/save", which="asc-crash", asc_crash_key_id="DEV2",
+         key=P8.replace("secretsecret", "othersecret"))
+    now = now_settings(cfg)
+    assert now.asc_key_id == "SALES1" and now.asc_crash_key_id == "DEV2"
+    assert "secretsecret" in now.read_secret(now.asc_key_path)
+    assert "othersecret" in now.read_secret(now.asc_crash_key_path)
+    page = hub.get("/settings/connections").text
+    assert "othersecret" not in page and "crash review" in page.lower()
+    conn = db.connect(cfg.database_path)
+    assert all("othersecret" not in row[0] for row in conn.execute("SELECT value FROM app_secrets"))
+    post(hub, "/settings/connections/remove", name="asc-crash-key.p8")
+    after = now_settings(cfg)
+    assert after.read_secret(after.asc_crash_key_path) is None
+
+
+def test_the_crash_review_key_must_be_a_key(cfg, hub):
+    r = hub.post("/settings/connections/save", data={"which": "asc-crash", "key": "not a key"})
+    assert r.status_code == 400

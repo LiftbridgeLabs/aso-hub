@@ -8,6 +8,7 @@ import csv
 import datetime as dt
 import gzip
 import io
+import re
 import sqlite3
 import time
 from collections import defaultdict
@@ -100,8 +101,11 @@ SERVER_ERROR_WAIT = (5, 20)  # seconds before the 2nd and 3rd try after an Apple
 
 
 class Client:
-    def __init__(self, issuer_id: str, key_id: str, private_key: str, transport: httpx.BaseTransport | None = None):
+    def __init__(self, issuer_id: str, key_id: str, private_key: str, transport: httpx.BaseTransport | None = None,
+                 allow: tuple[str, ...] | None = None):
         self._issuer_id, self._key_id, self._key = issuer_id, key_id, private_key
+        # With `allow` set, only paths matching one of these patterns are ever asked for.
+        self._allow = tuple(re.compile(a) for a in allow) if allow is not None else None
         self._token, self._token_exp = "", 0.0
         self._api = httpx.Client(base_url=API, timeout=60, transport=transport)
         # Report files come from presigned storage links that must not get our token.
@@ -118,6 +122,8 @@ class Client:
         return self._token
 
     def _request(self, path: str, params: dict | None = None, allow_missing: bool = False) -> httpx.Response | None:
+        if self._allow is not None and not any(a.fullmatch(path.split("?")[0]) for a in self._allow):
+            raise AscError(f"This key is limited to crash diagnostics; {path.split('?')[0]} isn't one of them.")
         for attempt in range(3):
             r = self._api.get(path, params=params, headers={"Authorization": f"Bearer {self._bearer()}"})
             if r.status_code == 429 and attempt < 2:

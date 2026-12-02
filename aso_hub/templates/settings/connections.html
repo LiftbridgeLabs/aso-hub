@@ -25,6 +25,18 @@
 </section>
 
 <section class="panel">
+  <div class="panel-head"><h2>App Store Connect: crash review</h2>{{ chip(state["asc-crash-key.p8"].ok, "Key: " ~ state["asc-crash-key.p8"].state) }}</div>
+  <p class="note">Optional. A second key with the Developer role (not Sales, not Admin). It adds hangs, slow launches and TestFlight crashes to the weekly crash digest. The hub only ever reads builds and diagnostics with it. It uses the same issuer id as above.</p>
+  <form method="post" action="/settings/connections/save" class="fields-form">
+    <input type="hidden" name="which" value="asc-crash">
+    {{ idfield("asc_crash_key_id", "Key id", hub.asc_crash_key_id) }}
+    {{ keyfile("asc-crash-key", "key", "Key file (.p8)", ".p8,.pem,.txt") }}
+    <button>Save crash review key</button>
+  </form>
+  {{ actions("connections", "asc-crash-key.p8", state["asc-crash-key.p8"], "asc-crash") }}
+</section>
+
+<section class="panel">
   <div class="panel-head"><h2>Google Play</h2>{{ chip(state["google-play.json"].ok, "Key: " ~ state["google-play.json"].state) }}</div>
   <p class="note">A Google Cloud service account, added in Play Console with permission to view app information and financial data.</p>
   <form method="post" action="/settings/connections/save" class="fields-form">

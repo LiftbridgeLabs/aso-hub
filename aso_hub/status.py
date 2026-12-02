@@ -48,7 +48,8 @@ def secret_state(settings: Settings, name: str, path: Path | None) -> dict:
 
 
 def secret_states(settings: Settings) -> dict[str, dict]:
-    paths = {"asc-key.p8": settings.asc_key_path, "google-play.json": settings.google_key_path,
+    paths = {"asc-key.p8": settings.asc_key_path, "asc-crash-key.p8": settings.asc_crash_key_path,
+             "google-play.json": settings.google_key_path,
              "asobeast-token": settings.asobeast_token_file, "discord-webhook": settings.discord_webhook_file}
     return {name: secret_state(settings, name, path) for name, path in paths.items()}
 

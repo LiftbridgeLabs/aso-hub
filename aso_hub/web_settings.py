@@ -15,7 +15,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import asc, asobeast, collect, db, discover, forms, notify, overlay, play, scheduler, status
+from . import asc, asobeast, collect, db, diagnostics, discover, forms, notify, overlay, play, scheduler, status
 from .settings import App, Settings
 from .ui import SOURCE_NAMES, conn_and_config, page, saved
 
@@ -32,7 +32,7 @@ class Refused(Exception):
 def _secret_text(name: str, value: str) -> str:
     """The pasted value, checked for being the right kind of thing."""
     value = value.strip()
-    if name == "asc-key.p8" and "PRIVATE KEY" not in value:
+    if name in ("asc-key.p8", "asc-crash-key.p8") and "PRIVATE KEY" not in value:
         raise Refused("That isn't an App Store Connect key: the .p8 file starts with “BEGIN PRIVATE KEY”.")
     if name == "google-play.json":
         try:
@@ -65,6 +65,12 @@ def _save_connection(cfg: Settings, conn: sqlite3.Connection, which: str, form: 
         _save_ids(conn, form, ("asc_issuer_id", "asc_key_id", "asc_vendor_number"))
         if key:
             overlay.save_secret(conn, cfg, "asc-key.p8", key)
+    elif which == "asc-crash":
+        key = form.text("key")
+        key = _secret_text("asc-crash-key.p8", key) if key else None
+        _save_ids(conn, form, ("asc_crash_key_id",))
+        if key:
+            overlay.save_secret(conn, cfg, "asc-crash-key.p8", key)
     elif which == "play":
         key = form.text("key")
         key = _secret_text("google-play.json", key) if key else None
@@ -116,6 +122,15 @@ def test_connection(cfg: Settings, which: str, transport: httpx.BaseTransport | 
             client = asc.Client(cfg.asc_issuer_id, cfg.asc_key_id, key, transport=transport)
             client.sales_report(cfg.asc_vendor_number, (dt.date.today() - dt.timedelta(days=2)).isoformat())
             return "Apple accepted the key and vendor number."
+        if which == "asc-crash":
+            key = cfg.read_secret(cfg.asc_crash_key_path)
+            client = diagnostics.client_for(cfg.asc_issuer_id, cfg.asc_crash_key_id, key, transport=transport)
+            apps = [a for a in cfg.apps if a.store == "app_store"]
+            if not apps:
+                diagnostics.latest_builds(client, "0", 1)  # no app to read: only proves the key signs in
+                return "Apple accepted the key. Add an iPhone app to check it can read one."
+            found = diagnostics.latest_builds(client, apps[0].apple_id, 1)
+            return f"Apple accepted the key and read {apps[0].label}'s builds ({len(found)} found)."
         if which == "play":
             client = play.client_for(cfg)
             app = next((a for a in cfg.apps if a.store == "google_play"), None)
