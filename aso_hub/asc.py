@@ -146,8 +146,10 @@ class Client:
             return r
         raise AscError("App Store Connect kept saying to slow down (rate limit).")
 
-    def get(self, path: str, params: dict | None = None) -> dict:
-        return self._request(path, params).json()
+    def get(self, path: str, params: dict | None = None, allow_missing: bool = False) -> dict:
+        """With `allow_missing`, a 404 reads as an empty answer."""
+        r = self._request(path, params, allow_missing=allow_missing)
+        return r.json() if r is not None else {}
 
     def sales_report(self, vendor_number: str, day: str) -> bytes | None:
         """One day's gzipped Sales and Trends summary, or None when Apple has none

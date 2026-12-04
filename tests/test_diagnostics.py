@@ -153,3 +153,10 @@ def test_an_unreadable_key_file_keeps_the_digest(conn, digest_cfg, tmp_path):  #
                           transport=httpx.MockTransport(discord))
     assert not ok and "No crashes reported" in discord.posts[0][1]
     assert "saved crash review key couldn't be read" in discord.posts[0][1]
+
+
+def test_a_build_with_no_diagnostics_is_not_a_failure(apple):
+    apple.status["/v1/builds/b1/diagnosticSignatures"] = 404
+    client = diagnostics.client_for("issuer", "KEY2", make_key(), transport=httpx.MockTransport(apple))
+    r = diagnostics.review(client, "1000000001", WEEK_START, WEEK_END)
+    assert not r.notes and len(r.signatures) == 1

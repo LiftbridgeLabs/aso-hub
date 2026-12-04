@@ -71,8 +71,9 @@ def review(client: asc.Client, app_id: str, week_start: dt.date, week_end: dt.da
     for build_id, label in builds:
         for kind in KINDS:
             try:
+                # Apple answers 404 for a build it has no diagnostics for; that isn't a failure.
                 page = client.get(f"/v1/builds/{build_id}/diagnosticSignatures",
-                                  {"filter[diagnosticType]": kind, "limit": 10})
+                                  {"filter[diagnosticType]": kind, "limit": 10}, allow_missing=True)
             except asc.AscError as e:
                 out.notes.append(str(e))
                 break
