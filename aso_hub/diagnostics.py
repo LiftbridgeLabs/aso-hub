@@ -25,6 +25,11 @@ ALLOWED = (
 KINDS = {"HANGS": "Hang", "LAUNCHES": "Slow launch", "DISK_WRITES": "Heavy disk writes"}
 BUILDS = 3  # the newest builds to look at
 TOP = 3
+CRASHES_SHOWN = 5
+# Apple numbers each platform's builds separately, so a build is only clear with its platform.
+PLATFORMS = {"IOS": "iOS", "TV_OS": "tvOS", "MAC_OS": "macOS", "VISION_OS": "visionOS"}
+# Only these are asked for: a TestFlight report also holds the tester's email, which the hub has no use for.
+CRASH_FIELDS = "createdDate,deviceModel,osVersion,build"
 
 
 def client_for(issuer_id: str | None, key_id: str | None, key: str | None,
@@ -43,24 +48,38 @@ class Signature:
 
 
 @dataclass
+class Crash:
+    day: dt.date
+    device: str
+    os: str
+    build: str
+
+
+@dataclass
 class Review:
     builds: list[str] = field(default_factory=list)
     signatures: list[Signature] = field(default_factory=list)
-    testflight_crashes: int = 0
+    testflight_crashes: list[Crash] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
 
-def latest_builds(client: asc.Client, app_id: str, count: int = BUILDS) -> list[tuple[str, str]]:
-    page = client.get("/v1/builds", {"filter[app]": app_id, "sort": "-uploadedDate", "limit": count,
-                                      "include": "preReleaseVersion", "fields[preReleaseVersions]": "version"})
-    included = {i["id"]: i["attributes"].get("version", "") for i in page.get("included", [])
-                if i.get("type") == "preReleaseVersions"}
+def _builds(client: asc.Client, params: dict) -> list[tuple[str, str]]:
+    """(id, label) per build, the label like "iOS 1.3.1 (24)"."""
+    page = client.get("/v1/builds", params | {"include": "preReleaseVersion",
+                                               "fields[preReleaseVersions]": "version,platform"})
+    included = {i["id"]: i["attributes"] for i in page.get("included", []) if i.get("type") == "preReleaseVersions"}
     out = []
     for b in page.get("data", []):
         rel = ((b.get("relationships") or {}).get("preReleaseVersion") or {}).get("data") or {}
-        version, number = included.get(rel.get("id", ""), ""), b["attributes"].get("version", "?")
-        out.append((b["id"], f"{version} ({number})" if version else str(number)))
+        pre, number = included.get(rel.get("id", ""), {}), b["attributes"].get("version", "?")
+        platform = PLATFORMS.get(pre.get("platform"), "")
+        label = f"{pre['version']} ({number})" if pre.get("version") else f"build {number}"
+        out.append((b["id"], f"{platform} {label}".strip()))
     return out
+
+
+def latest_builds(client: asc.Client, app_id: str, count: int = BUILDS) -> list[tuple[str, str]]:
+    return _builds(client, {"filter[app]": app_id, "sort": "-uploadedDate", "limit": count})
 
 
 def review(client: asc.Client, app_id: str, week_start: dt.date, week_end: dt.date) -> Review:
@@ -86,22 +105,31 @@ def review(client: asc.Client, app_id: str, week_start: dt.date, week_end: dt.da
     return out
 
 
-def _testflight_crashes(client: asc.Client, app_id: str, start: dt.date, end: dt.date, out: Review) -> int:
-    n = 0
+def _testflight_crashes(client: asc.Client, app_id: str, start: dt.date, end: dt.date, out: Review) -> list[Crash]:
+    found: list[tuple[Crash, str]] = []  # each with its build's id
     try:
         for item in client.paged(f"/v1/apps/{app_id}/betaFeedbackCrashSubmissions",
-                                 {"limit": 200, "sort": "-createdDate"}):
-            created = (item["attributes"].get("createdDate") or "")[:10]
+                                 {"limit": 200, "sort": "-createdDate", "include": "build",
+                                  "fields[betaFeedbackCrashSubmissions]": CRASH_FIELDS}):
+            a = item["attributes"]
+            created = (a.get("createdDate") or "")[:10]
             if not created:
                 continue
             day = dt.date.fromisoformat(created)
             if day < start:
                 break
             if day < end:
-                n += 1
+                rel = ((item.get("relationships") or {}).get("build") or {}).get("data") or {}
+                crash = Crash(day, a.get("deviceModel") or "unknown device", a.get("osVersion") or "", "unknown build")
+                found.append((crash, rel.get("id", "")))
+        ids = list(dict.fromkeys(i for _, i in found if i))[:200]
+        if ids:
+            labels = dict(_builds(client, {"filter[id]": ",".join(ids), "limit": 200}))
+            for crash, build_id in found:
+                crash.build = labels.get(build_id, crash.build)
     except asc.AscError as e:
         out.notes.append(str(e))
-    return n
+    return [crash for crash, _ in found]
 
 
 def lines(r: Review, top: int = TOP) -> list[str]:
@@ -115,7 +143,12 @@ def lines(r: Review, top: int = TOP) -> list[str]:
     elif r.builds and not r.notes:
         out.append("Apple shows no hang, launch or disk diagnostics for these builds.")
     if r.testflight_crashes:
-        n = r.testflight_crashes
+        n = len(r.testflight_crashes)
         out.append(f"TestFlight: {n} crash report{'' if n == 1 else 's'} from testers this week.")
+        for c in r.testflight_crashes[:CRASHES_SHOWN]:
+            on = f"{c.device}, OS {c.os}" if c.os else c.device
+            out.append(f"• {c.day:%b} {c.day.day}: {c.build} on {on}")
+        if n > CRASHES_SHOWN:
+            out.append(f"and {n - CRASHES_SHOWN} more in App Store Connect.")
     out += [f"Couldn't read part of it: {note}" for note in dict.fromkeys(r.notes)]
     return out

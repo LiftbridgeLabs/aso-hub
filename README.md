@@ -297,7 +297,8 @@ minimum.
 **Crash review key (optional, 2.2).** A second App Store Connect key with the
 Developer role, saved under Settings > Connections, adds build diagnostics to
 the digest: hang, slow-launch and heavy-disk-write signatures for the newest
-builds, and the week's TestFlight crash reports. It is separate from the Sales
+builds, and the week's TestFlight crash reports with each one's date, build and
+device (tester details are not asked for). It is separate from the Sales
 key, uses the same issuer id, and the hub's client for it is limited in code to
 reading builds, diagnostic signatures and TestFlight crash submissions: any
 other path is refused before a request is made. Apple only fills diagnostics

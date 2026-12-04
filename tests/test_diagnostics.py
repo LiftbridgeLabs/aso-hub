@@ -35,7 +35,8 @@ class FakeApple:
                 "data": [{"id": "b2", "attributes": {"version": "41"},
                           "relationships": {"preReleaseVersion": {"data": {"id": "p1"}}}},
                          {"id": "b1", "attributes": {"version": "40"}, "relationships": {}}],
-                "included": [{"type": "preReleaseVersions", "id": "p1", "attributes": {"version": "1.4"}}]})
+                "included": [{"type": "preReleaseVersions", "id": "p1",
+                              "attributes": {"version": "1.4", "platform": "IOS"}}]})
         if path == "/v1/builds/b2/diagnosticSignatures":
             kind = request.url.params["filter[diagnosticType]"]
             data = [{"attributes": {"signature": "Player.seek() blocked the main thread", "weight": 0.415,
@@ -45,7 +46,9 @@ class FakeApple:
             return httpx.Response(200, json={"data": []})
         if path == "/v1/apps/1000000001/betaFeedbackCrashSubmissions":
             return httpx.Response(200, json={"data": [
-                {"attributes": {"createdDate": "2026-11-20T10:00:00Z"}},
+                {"attributes": {"createdDate": "2026-11-20T10:00:00Z", "deviceModel": "iPhone18,1",
+                                "osVersion": "27.1"},
+                 "relationships": {"build": {"data": {"id": "b2"}}}},
                 {"attributes": {"createdDate": "2026-11-17T10:00:00Z"}},
                 {"attributes": {"createdDate": "2026-11-23T10:00:00Z"}},  # after the week
                 {"attributes": {"createdDate": "2026-11-10T10:00:00Z"}}]})
@@ -64,14 +67,16 @@ def client(apple):
 
 def test_review_reads_builds_signatures_and_testflight_crashes(client, apple):
     r = diagnostics.review(client, "1000000001", WEEK_START, WEEK_END)
-    assert r.builds == ["1.4 (41)", "40"]
-    assert [(s.kind, s.weight, s.build) for s in r.signatures] == [("HANGS", 0.415, "1.4 (41)")]
-    assert r.testflight_crashes == 2
+    assert r.builds == ["iOS 1.4 (41)", "build 40"]
+    assert [(s.kind, s.weight, s.build) for s in r.signatures] == [("HANGS", 0.415, "iOS 1.4 (41)")]
+    assert len(r.testflight_crashes) == 2
     assert diagnostics.lines(r) == [
-        "Newest builds: 1.4 (41), 40.",
+        "Newest builds: iOS 1.4 (41), build 40.",
         "Top diagnostics:",
-        "• Hang: Player.seek() blocked the main thread · 42% of reports, 1.4 (41)",
-        "TestFlight: 2 crash reports from testers this week."]
+        "• Hang: Player.seek() blocked the main thread · 42% of reports, iOS 1.4 (41)",
+        "TestFlight: 2 crash reports from testers this week.",
+        "• Nov 20: iOS 1.4 (41) on iPhone18,1, OS 27.1",
+        "• Nov 17: unknown build on unknown device"]
     assert {m for m, _ in apple.seen} == {"GET"}
 
 
@@ -160,3 +165,10 @@ def test_a_build_with_no_diagnostics_is_not_a_failure(apple):
     client = diagnostics.client_for("issuer", "KEY2", make_key(), transport=httpx.MockTransport(apple))
     r = diagnostics.review(client, "1000000001", WEEK_START, WEEK_END)
     assert not r.notes and len(r.signatures) == 1
+
+
+def test_a_long_list_of_testflight_crashes_is_cut(apple):
+    crash = diagnostics.Crash(dt.date(2026, 11, 20), "iPhone18,1", "27.1", "iOS 1.4 (41)")
+    out = diagnostics.lines(diagnostics.Review(builds=["iOS 1.4 (41)"], testflight_crashes=[crash] * 7))
+    assert sum(line.startswith("• Nov 20") for line in out) == 5
+    assert out[-1] == "and 2 more in App Store Connect."
