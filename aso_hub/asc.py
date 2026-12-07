@@ -259,7 +259,7 @@ def fetch_reviews(client: Client, app_id: str) -> dict:
         "fields[customerReviewResponses]": "responseBody,lastModifiedDate,state"})
     total = (page.get("meta") or {}).get("paging", {}).get("total")
     reviews = []
-    for _ in range(REVIEW_PAGES):
+    for read in range(1, REVIEW_PAGES + 1):
         replies = {r["id"]: r["attributes"] for r in page.get("included", [])
                    if r.get("type") == "customerReviewResponses"}
         for item in page.get("data", []):
@@ -273,8 +273,8 @@ def fetch_reviews(client: Client, app_id: str) -> dict:
                 "appleReply": {"text": reply.get("responseBody"), "state": reply.get("state"),
                                "at": reply.get("lastModifiedDate")} if reply else None})
         nxt = (page.get("links") or {}).get("next")
-        if not nxt:
-            break
+        if not nxt or read == REVIEW_PAGES:
+            break  # past the last page read, a failed request would lose the pages already read
         page = client.get(nxt.removeprefix(API))
     return {"reviews": reviews, "total": max(total or 0, len(reviews))}
 

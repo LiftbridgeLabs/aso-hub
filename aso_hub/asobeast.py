@@ -167,8 +167,8 @@ def saved_reviews(conn: sqlite3.Connection, app: App) -> dict:
         merged.append(r | {k: match[k] for k in ("version", "reply", "language", "translation")
                            if match.get(k) is not None})
     merged += theirs.values()
-    unread = max(0, (apple.get("total") or 0) - len(apple.get("reviews", [])))
-    return {"reviews": merged, "total": len(merged) + unread}
+    # AsoBeast's extra reviews may be ones past the newest Apple gave, so they aren't added to its total.
+    return {"reviews": merged, "total": max(apple.get("total") or 0, len(merged))}
 
 
 def is_hidden(keyword: dict, prefs: dict) -> bool:

@@ -376,3 +376,19 @@ def test_a_reviews_failure_is_reported_but_keeps_the_rest(conn, client, apple, c
     with pytest.raises(asc.AscError, match=r"Old \(Apple\) reviews: .*isn't allowed to read"):
         collect._pull_asc(settings, conn)
     assert db.daily_totals(conn, "111", "first_time_downloads")  # the analytics files were still read
+
+
+def test_reviews_stop_at_the_page_limit_without_asking_for_more(conn, client, apple, monkeypatch):
+    asked = []
+
+    def endless(request):
+        asked.append(request.url.params.get("cursor"))
+        return httpx.Response(200, json={
+            "data": [review_item(f"r{len(asked)}", 5, "2026-11-04T08:04:49-08:00", "USA")],
+            "meta": {"paging": {"total": 50}},
+            "links": {"next": f"https://api.appstoreconnect.apple.com/v1/apps/111/customerReviews?cursor={len(asked)}"}})
+
+    monkeypatch.setattr(asc, "REVIEW_PAGES", 2)
+    client._api._transport = httpx.MockTransport(endless)
+    found = asc.fetch_reviews(client, "111")
+    assert asked == [None, "1"] and len(found["reviews"]) == 2 and found["total"] == 50

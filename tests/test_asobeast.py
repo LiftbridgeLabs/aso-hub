@@ -342,7 +342,7 @@ def test_apple_reviews_cover_every_country_and_keep_asobeast_drafts(cfg, conn, m
     merged = asobeast.saved_reviews(conn, cfg.apps[0])
     assert [r["userName"] for r in merged["reviews"]] == ["Marek", "Billy", "Jason"]
     assert merged["reviews"][1]["version"] == "1.12" and merged["reviews"][1]["reply"]["text"] == "Great to hear"
-    assert merged["total"] == 4                                              # one Apple review not read
+    assert merged["total"] == 3                                              # Apple's 3 cover AsoBeast's extra one
 
     [found] = [f for f in rules.findings(only(cfg, "new_review"), conn) if f.rule == "new_review"]
     assert found.key == "x1" and found.kind == "do" and "Lumen (Apple), Oct 26, Slovakia: “Setup issue”" in found.detail
