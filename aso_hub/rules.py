@@ -146,9 +146,16 @@ def new_review(conn: sqlite3.Connection, app: App, cfg: dict, settings: Settings
         quote = f"“{text}”" if text else ""
         if body:
             quote += (" " if quote else "") + (body[:160] + "…" if len(body) > 160 else body)
-        where = [territories.name(r["territory"])] if r.get("territory") else []
+        where = ([territories.name(r["territory"])] if r.get("territory")
+                 else [territories.language(r["language"])] if r.get("language") else [])
         where += [f"version {r['version']}"] if r.get("version") else []
-        head = ", ".join([app.label, metrics.short_date(r["reviewedAt"]), *where]) + f": {quote}"
+        head = ", ".join([app.label, metrics.short_date(r["reviewedAt"]), *where])
+        if not asobeast.has_words(r):
+            found.append(Finding("new_review", app.slug, r["reviewId"], f"New {r['score']}★ rating",
+                                 f"{head}: stars only, no written review, so there's nothing to reply to.",
+                                 "low", "fyi"))
+            continue
+        head += f": {quote}"
         if r["score"] <= reply_at:
             found.append(Finding("new_review", app.slug, r["reviewId"], f"New {r['score']}★ review",
                                  f"{head} Reply in {REPLY_WHERE[app.store]}.", "medium"))

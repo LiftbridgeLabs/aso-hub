@@ -2,12 +2,12 @@
   <p><span class="stars">{{ "★" * r.score }}{{ "☆" * (5 - r.score) }}</span> <strong>{{ r.title or "" }}</strong>
     <small>{% if r.app %}<a href="/apps/{{ r.app.slug }}#reviews">{{ r.app.label }}</a> · {% endif -%}
       {{ r.reviewedAt | short_date }}, {{ r.reviewedAt[:4] }}{% if r.userName %} · {{ r.userName }}{% endif %}
-      {%- if r.territory %} · {{ r.territory | country }}{% endif %}
+      {%- if r.territory %} · {{ r.territory | country }}{% elif r.language %} · {{ r.language | language }}{% endif %}
       {%- if r.version %} · version {{ r.version }}{% endif %}</small>
     {% if r.state == "replied" %}<span class="chip">replied</span>
     {% elif r.wants_reply %}<span class="chip todo">
       {{ "draft saved, not marked replied" if r.state == "draft" else "no reply yet" }}</span>{% endif %}</p>
-  {% if r.text %}<p>{{ r.text }}</p>{% endif %}
+  {% if r.text %}<p>{{ r.text }}</p>{% elif not r.title %}<p><small>Stars only, no written review.</small></p>{% endif %}
   {% if r.appleReply %}<p><small>Your reply{% if r.appleReply.state and r.appleReply.state != "PUBLISHED" %}
     (Apple hasn't published it yet){% endif %}: {{ r.appleReply.text or "" }}</small></p>
   {% elif r.replyText %}<p><small>Your reply: {{ r.replyText }}</small></p>

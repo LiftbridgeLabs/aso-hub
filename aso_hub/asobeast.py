@@ -141,34 +141,49 @@ def reply_state(review: dict) -> str:
     return "draft" if (reply.get("text") or "").strip() else "open"
 
 
+def has_words(review: dict) -> bool:
+    """A written review, not stars alone (Google Play lets you reply only to written ones)."""
+    return bool((review.get("title") or "").strip() or (review.get("text") or "").strip())
+
+
 def wants_reply(review: dict, reply_at_or_below: float = REPLY_AT_OR_BELOW) -> bool:
-    return review["score"] <= reply_at_or_below and reply_state(review) != "replied"
+    return review["score"] <= reply_at_or_below and reply_state(review) != "replied" and has_words(review)
 
 
-def _same_review(review: dict) -> tuple:
-    """Apple's and AsoBeast's copies of a review share the reviewer's name and the second it was left."""
+def _same_review(review: dict, by_name: bool) -> tuple:
+    """A store's and AsoBeast's copies of a review were left in the same second, and on the
+    App Store by the same name (Google Play's review files name no one)."""
     when = dt.datetime.fromisoformat(review["reviewedAt"].replace("Z", "+00:00"))
-    return review.get("userName"), when.astimezone(dt.UTC).replace(microsecond=0)
+    second = when.astimezone(dt.UTC).replace(microsecond=0)
+    return (review.get("userName"), second) if by_name else (second,)
+
+
+# What AsoBeast's copy fills in when the store's own copy lacks it.
+FROM_ASOBEAST = ("userName", "version", "reply", "repliedAt", "replyText", "language", "translation")
 
 
 def saved_reviews(conn: sqlite3.Connection, app: App) -> dict:
     """An app's saved reviews: {"reviews": [...], "total": how many the store has}. AsoBeast
-    reads one country's store; for an Apple app the hub also reads Apple's own list (every
-    country, with the replies posted in App Store Connect). The two are merged, keeping
-    AsoBeast's app version, draft and replied mark, and any review only AsoBeast has."""
+    reads one country's store. The hub also reads the store's own list, every country with
+    the replies posted there: App Store Connect's for an Apple app, Play Console's review
+    files for a Google Play app. The two are merged, keeping AsoBeast's reviewer name, app
+    version, draft and replied mark, and any review only AsoBeast has."""
     beast = db.latest_snapshot(conn, "reviews", app.slug)[0] or {}
-    apple = db.latest_snapshot(conn, "apple_reviews", app.slug)[0] if app.store == "app_store" else None
-    if apple is None:
+    own = db.latest_snapshot(conn, "apple_reviews" if app.store == "app_store" else "play_reviews", app.slug)[0]
+    if own is None:
         return {"reviews": beast.get("reviews", []), "total": beast.get("total")}
-    theirs = {_same_review(r): r for r in beast.get("reviews", [])}
+    by_name = app.store == "app_store"
+    theirs = {_same_review(r, by_name): r for r in beast.get("reviews", [])}
     merged = []
-    for r in apple.get("reviews", []):
-        match = theirs.pop(_same_review(r), {})
-        merged.append(r | {k: match[k] for k in ("version", "reply", "language", "translation")
-                           if match.get(k) is not None})
+    for r in own.get("reviews", []):
+        match = theirs.pop(_same_review(r, by_name), {})
+        r = r | {k: match[k] for k in FROM_ASOBEAST if r.get(k) is None and match.get(k) is not None}
+        if not by_name and match.get("reviewId"):
+            r["reviewId"] = match["reviewId"]  # Google's own id, which the hub's earlier to-dos used
+        merged.append(r)
     merged += theirs.values()
-    # AsoBeast's extra reviews may be ones past the newest Apple gave, so they aren't added to its total.
-    return {"reviews": merged, "total": max(apple.get("total") or 0, len(merged))}
+    # AsoBeast's extra reviews may be ones past the newest the store gave, so they aren't added to its total.
+    return {"reviews": merged, "total": max(own.get("total") or 0, len(merged))}
 
 
 def is_hidden(keyword: dict, prefs: dict) -> bool:

@@ -166,8 +166,12 @@ old stylesheet.
 - **Reviews**: every app's rating, then all their reviews in one list, newest
   first. An Apple app's reviews come from App Store Connect: every country, with
   the replies posted there (up to 1,000 per app; the Sales-role key can read
-  them). Google Play reviews come from AsoBeast (up to 100 per app), which reads
-  one country's store. AsoBeast's drafts and replied marks show on both. Only poor reviews (3 stars or fewer, `reply_at_or_below` in config.toml) are
+  them). A Google Play app's reviews come from Play Console's monthly review
+  files in the reports bucket: every country (shown by language, since Google
+  gives no country), with the replies posted there, about a day behind; star
+  ratings without text are listed too, as nothing to reply to. AsoBeast reads
+  one country's store; its copy adds reviewer names, drafts and replied marks,
+  and any review only it has stays. Only poor written reviews (3 stars or fewer, `reply_at_or_below` in config.toml) are
   marked as worth a reply, and only those become to-dos; better ones show under "Worth knowing".
 - **Actions**: "To do" (things to act on: hub rules and AsoBeast's Action
   Center, with a link to AsoBeast to snooze or dismiss) and "Worth knowing"

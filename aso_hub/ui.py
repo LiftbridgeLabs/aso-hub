@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters["short_date"] = metrics.short_date
 templates.env.filters["country"] = territories.name
+templates.env.filters["language"] = territories.language
 templates.env.filters["month"] = lambda ym: dt.date.fromisoformat(f"{ym}-01").strftime("%b %Y")
 
 

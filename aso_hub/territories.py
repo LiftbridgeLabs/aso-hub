@@ -1,4 +1,5 @@
-"""Names for the three-letter country codes App Store Connect uses (ISO 3166-1 alpha-3)."""
+"""Names for the three-letter country codes App Store Connect uses (ISO 3166-1 alpha-3),
+and for the language codes Google Play gives instead of a country."""
 
 NAMES = {
     "AFG": "Afghanistan", "AGO": "Angola", "AIA": "Anguilla", "ALB": "Albania", "ARE": "United Arab Emirates",
@@ -41,3 +42,21 @@ NAMES = {
 def name(code: str | None) -> str:
     """'SVK' -> 'Slovakia'; a code not listed is shown as it is."""
     return NAMES.get((code or "").upper(), code or "")
+
+
+LANGUAGES = {
+    "ar": "Arabic", "bg": "Bulgarian", "bn": "Bengali", "ca": "Catalan", "cs": "Czech", "da": "Danish",
+    "de": "German", "el": "Greek", "en": "English", "es": "Spanish", "et": "Estonian", "fa": "Persian",
+    "fi": "Finnish", "fil": "Filipino", "fr": "French", "he": "Hebrew", "hi": "Hindi", "hr": "Croatian",
+    "hu": "Hungarian", "id": "Indonesian", "it": "Italian", "iw": "Hebrew", "ja": "Japanese", "ko": "Korean",
+    "lt": "Lithuanian", "lv": "Latvian", "ms": "Malay", "nb": "Norwegian", "nl": "Dutch", "no": "Norwegian",
+    "pl": "Polish", "pt": "Portuguese", "ro": "Romanian", "ru": "Russian", "sk": "Slovak", "sl": "Slovenian",
+    "sr": "Serbian", "sv": "Swedish", "sw": "Swahili", "ta": "Tamil", "th": "Thai", "tl": "Filipino",
+    "tr": "Turkish", "uk": "Ukrainian", "ur": "Urdu", "vi": "Vietnamese", "zh": "Chinese",
+}
+
+
+def language(code: str | None) -> str:
+    """'de' or 'pt_BR' -> 'German' / 'Portuguese'; a code not listed is shown as it is."""
+    base = (code or "").replace("_", "-").split("-")[0].lower()
+    return LANGUAGES.get(base, code or "")

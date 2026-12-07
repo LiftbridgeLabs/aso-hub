@@ -1,4 +1,5 @@
 import dataclasses
+import datetime as dt
 import io
 import zipfile
 from urllib.parse import unquote
@@ -85,7 +86,7 @@ def setup(cfg, conn):
 
 def test_reads_each_report_and_keeps_only_totals(cfg, conn):
     cfg, client, bucket = setup(cfg, conn)
-    assert play_reports.pull(conn, cfg, client) == "read 5 report files"  # the device file isn't needed
+    assert play_reports.pull(conn, cfg, client) == "read 5 report files and 0 reviews"  # the device file isn't needed
     app = cfg.app("lumen-android")
     assert play_reports.daily(conn, app, "user_installs") == {"2026-10-25": 0, "2026-10-26": 2}
     assert play_reports.daily(conn, app, "user_installs", "US") == {"2026-10-26": 1}
@@ -101,18 +102,18 @@ def test_unchanged_files_are_skipped_and_rewritten_ones_replaced(cfg, conn):
     cfg, client, bucket = setup(cfg, conn)
     play_reports.pull(conn, cfg, client)
     bucket.downloads.clear()
-    assert play_reports.pull(conn, cfg, client) == "read 0 report files"
+    assert play_reports.pull(conn, cfg, client) == "read 0 report files and 0 reviews"
     name = f"stats/installs/installs_{PKG}_202610_overview.csv"
     bucket.files[name] = utf16(INSTALLS.replace(f"2026-10-26,{PKG},2,0,0,0,2,1", f"2026-10-26,{PKG},3,0,0,0,3,1"))
     bucket.updated[name] = "2026-10-31T10:00:00Z"
-    assert play_reports.pull(conn, cfg, client) == "read 1 report file"
+    assert play_reports.pull(conn, cfg, client) == "read 1 report file and 0 reviews"
     # replaced, not added to
     assert play_reports.daily(conn, cfg.app("lumen-android"), "user_installs")["2026-10-26"] == 3
 
 
 def test_play_pull_reads_reports_after_crashes(cfg, conn):
     cfg, client, bucket = setup(cfg, conn)
-    assert play.pull(conn, cfg, client) == "read 0 crash and ANR issues; read 5 report files"
+    assert play.pull(conn, cfg, client) == "read 0 crash and ANR issues; read 5 report files and 0 reviews"
 
 
 def test_android_page_shows_play_numbers(cfg):
@@ -143,3 +144,64 @@ def test_other_country_header_spellings():
                 f"2026-10-24,{PKG},US,1,4\n")
     rows = play_reports.parse(f"stats/store_performance/store_performance_{PKG}_202610_country.csv", raw, PKG)
     assert ("2026-10-24", "US", "visitors", 4.0) in rows
+
+
+REVIEW_COLUMNS = ("Package Name,App Version Code,App Version Name,Reviewer Language,Device,"
+                  "Review Submit Date and Time,Review Submit Millis Since Epoch,Review Last Update Date and Time,"
+                  "Review Last Update Millis Since Epoch,Star Rating,Review Title,Review Text,"
+                  "Developer Reply Date and Time,Developer Reply Millis Since Epoch,Developer Reply Text,Review Link\n")
+REVIEWS_OCT = REVIEW_COLUMNS + (
+    f"{PKG},21,1.0,en,tegu,2026-10-23T05:26:39Z,1792733199540,2026-10-23T05:26:39Z,1792733199540,5,,"
+    "Works with my server,2026-10-29T10:37:52Z,1793270272899,Thanks for the review!,http://play.google.com/console\n"
+    f"{PKG},21,1.0,de,a16x,2026-10-25T08:00:00Z,1792908000000,2026-10-25T08:00:00Z,1792908000000,2,,"
+    "Stürzt beim Start ab,,,,http://play.google.com/console\n")
+REVIEWS_NOV = REVIEW_COLUMNS + (
+    f"{PKG},31,1.0,en,XQ-BQ72,2026-10-27T07:07:52Z,1793084872693,2026-10-27T07:07:52Z,1793084872693,1,,,,,,\n")
+
+
+def with_reviews(bucket):
+    bucket.files |= {f"reviews/reviews_{PKG}_202610.csv": utf16(REVIEWS_OCT),
+                     f"reviews/reviews_{PKG}_202611.csv": utf16(REVIEWS_NOV),
+                     "reviews/reviews_com.example.other_202611.csv": utf16(REVIEWS_NOV)}
+    bucket.updated |= dict.fromkeys(bucket.files, "2026-10-30T10:00:00Z")
+
+
+def test_play_review_files_cover_every_language_with_replies(cfg, conn):
+    cfg, client, bucket = setup(cfg, conn)
+    with_reviews(bucket)
+    assert play_reports.pull(conn, cfg, client).endswith("and 3 reviews")  # the other app's file isn't read
+    saved, _ = db.latest_snapshot(conn, "play_reviews", "lumen-android")
+    newest, german, english = saved["reviews"]
+    assert (newest["score"], newest["text"], newest["version"]) == (1, None, "1.0 (31)")
+    assert (german["language"], german["text"], german["repliedAt"]) == ("de", "Stürzt beim Start ab", None)
+    assert english["reviewedAt"] == "2026-10-23T05:26:39.540Z" and english["replyText"] == "Thanks for the review!"
+    assert english["repliedAt"] == "2026-10-29T10:37:52.899Z"
+
+
+def test_play_reviews_merge_with_asobeast_and_star_only_ratings_need_no_reply(cfg, monkeypatch):
+    from aso_hub import asobeast, rules
+
+    monkeypatch.setattr(rules, "_today", lambda: dt.date(2026, 10, 28))
+    conn = db.connect(cfg.database_path)
+    cfg2, client, bucket = setup(cfg, conn)
+    with_reviews(bucket)
+    play_reports.pull(conn, cfg2, client)
+    with conn:
+        db.save_snapshot(conn, "2026-10-28", "reviews", "lumen-android", {"reviews": [
+            {"reviewId": "6efb3d7d", "userName": "Braithe", "score": 5, "title": None, "text": "Works with my server",
+             "version": "1.0", "reviewedAt": "2026-10-23T05:26:39.540Z", "repliedAt": "2026-10-29T10:37:52.899Z",
+             "replyText": "Thanks for the review!", "reply": None}]})
+    merged = asobeast.saved_reviews(conn, cfg.app("lumen-android"))["reviews"]
+    assert [(r["reviewId"], r["userName"]) for r in merged][2] == ("6efb3d7d", "Braithe")  # Google's id kept
+    assert len(merged) == 3
+
+    found = {f.title: f for f in rules.findings(
+        dataclasses.replace(cfg, rules={n: r | {"enabled": n == "new_review"} for n, r in cfg.rules.items()}), conn)}
+    assert found["New 2★ review"].kind == "do" and "Lumen (Android), Oct 25, German, version 1.0 (21)" in \
+        found["New 2★ review"].detail
+    assert found["New 1★ rating"].kind == "fyi" and "stars only" in found["New 1★ rating"].detail
+    conn.close()
+
+    text = " ".join(TestClient(web.app).get("/reviews").text.split())
+    assert "Stars only, no written review." in text and "German" in text and "Braithe" in text
+    assert "Worth a reply (1)" in text                                       # the 2★ one, not the star-only one

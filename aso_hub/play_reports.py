@@ -8,8 +8,13 @@ file's rows, so a rewritten month never double counts.
 
 Only totals are kept. The sales and earnings files also name each buyer's city
 and postal code; those never reach the database.
+
+The review files (one per app and month) hold every written review and star
+rating from every country, with the reply posted in Play Console, about a day
+behind. They name no reviewer; AsoBeast's copy does, for the reviews it has.
 """
 import csv
+import datetime as dt
 import io
 import sqlite3
 import urllib.parse
@@ -106,6 +111,51 @@ def _wanted(name: str, package: str) -> bool:
         or name.endswith("_country.csv") and ("/installs/" in name or "/store_performance/" in name))
 
 
+def _review_file(name: str, package: str) -> bool:
+    return name.startswith(f"reviews/reviews_{package}_") and name.endswith(".csv")
+
+
+def _millis(value: str) -> str | None:
+    """Play's milliseconds since 1970 -> "2026-10-23T05:26:39.540Z", the form AsoBeast uses."""
+    if not (value or "").strip():
+        return None
+    when = dt.datetime.fromtimestamp(int(value) / 1000, dt.UTC)
+    return when.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def parse_reviews(raw: bytes) -> list[dict]:
+    """One monthly review file -> reviews in the shape AsoBeast uses for Google Play."""
+    out = []
+    for r in _rows(raw):
+        when = _millis(r.get("Review Submit Millis Since Epoch", ""))
+        if not when or not (r.get("Star Rating") or "").strip():
+            continue
+        name, code = (r.get("App Version Name") or "").strip(), (r.get("App Version Code") or "").strip()
+        reply = (r.get("Developer Reply Text") or "").strip()
+        out.append({"reviewId": f"play-{r['Review Submit Millis Since Epoch'].strip()}",
+                    "score": int(_number(r["Star Rating"])), "title": (r.get("Review Title") or "").strip() or None,
+                    "text": (r.get("Review Text") or "").strip() or None, "userName": None, "reviewedAt": when,
+                    "version": f"{name} ({code})" if name and code else name or code or None,
+                    "language": (r.get("Reviewer Language") or "").strip() or None,
+                    "repliedAt": _millis(r.get("Developer Reply Millis Since Epoch", "")) if reply else None,
+                    "replyText": reply or None})
+    return out
+
+
+def pull_reviews(conn: sqlite3.Connection, client: Client, bucket: str, apps: list[App],
+                 files: list[dict]) -> int:
+    """Every Play app's reviews, from all its monthly review files, saved as one list per app."""
+    day, count = dt.datetime.now(dt.UTC).date().isoformat(), 0
+    for app in apps:
+        reviews = [r for f in files if _review_file(f["name"], app.google_package)
+                   for r in parse_reviews(download(client, bucket, f["name"]))]
+        reviews.sort(key=lambda r: r["reviewedAt"], reverse=True)
+        with conn:
+            db.save_snapshot(conn, day, "play_reviews", app.slug, {"reviews": reviews, "total": len(reviews)})
+        count += len(reviews)
+    return count
+
+
 def list_files(client: Client, bucket: str) -> list[dict]:
     items, page = [], None
     while True:
@@ -133,7 +183,8 @@ def pull(conn: sqlite3.Connection, settings: Settings, client: Client) -> str:
     packages = ",".join(sorted(a.google_package for a in apps))
     seen = {r["name"]: (r["updated"], r["packages"])
             for r in conn.execute("SELECT name, updated, packages FROM play_files")}
-    changed = [f for f in list_files(client, settings.play_bucket)
+    files = list_files(client, settings.play_bucket)
+    changed = [f for f in files
                if any(_wanted(f["name"], a.google_package) for a in apps)
                and seen.get(f["name"]) != (f["updated"], packages)]
     for f in changed:
@@ -146,7 +197,8 @@ def pull(conn: sqlite3.Connection, settings: Settings, client: Client) -> str:
                              [(f["name"], package, d, t, m, v) for package, rs in rows.items() for d, t, m, v in rs])
             conn.execute("INSERT OR REPLACE INTO play_files (name, updated, fetched_at, packages) VALUES (?, ?, ?, ?)",
                          (f["name"], f["updated"], db.now(), packages))
-    return f"read {len(changed)} report file{'' if len(changed) == 1 else 's'}"
+    reviews = pull_reviews(conn, client, settings.play_bucket, apps, files)
+    return f"read {len(changed)} report file{'' if len(changed) == 1 else 's'} and {reviews} reviews"
 
 
 def daily(conn: sqlite3.Connection, app: App, metric: str, territory: str | None = None) -> dict[str, float]:
