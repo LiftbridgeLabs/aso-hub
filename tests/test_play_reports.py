@@ -255,3 +255,13 @@ def test_the_hub_counts_play_ratings_when_google_shows_none(cfg):
                          {"latestSnapshot": {"ratingAvg": 4.2, "ratingCount": 12}})
     conn.close()
     assert "4.20 ★ 12 ratings, US store" in words("/apps/lumen-android")
+
+
+def test_two_reviews_in_the_same_millisecond_both_count(cfg, conn):
+    cfg, client, bucket = setup(cfg, conn)
+    twin = REVIEWS_OCT.splitlines()[2].replace(",2,,Stürzt beim Start ab", ",3,,Ganz okay")
+    bucket.files[f"reviews/reviews_{PKG}_202610.csv"] = utf16(REVIEWS_OCT + twin + "\n")
+    bucket.updated[f"reviews/reviews_{PKG}_202610.csv"] = "2026-10-30T10:00:00Z"
+    play_reports.pull(conn, cfg, client)
+    saved, _ = db.latest_snapshot(conn, "play_reviews", "lumen-android")
+    assert sorted(r["score"] for r in saved["reviews"]) == [2, 3, 5]
