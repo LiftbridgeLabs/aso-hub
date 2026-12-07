@@ -7,7 +7,8 @@
   {% for a, ratings in rated %}
   <div class="tile"><div class="label">{{ a.label }}</div>
     <div class="value">{% if ratings.count %}{{ "%.2f" | format(ratings.average) }} ★{% else %}–{% endif %}</div>
-    <div class="sub">{{ ratings.count or 0 }} rating{{ '' if ratings.count == 1 else 's' }}</div></div>
+    <div class="sub">{{ ratings.count or 0 }} rating{{ '' if ratings.count == 1 else 's' }}
+      {%- if ratings.count %}, {{ ratings.where }}{% endif %}</div></div>
   {% endfor %}
 </div>
 {% endif %}
@@ -25,7 +26,8 @@
 <p class="note">Every app's reviews from the store's own list, every country, with the replies you post there:
   App Store Connect for Apple apps, Play Console's review files for Google Play (a day or so behind, and by language,
   since Google gives no country). <a href="{{ asobeast_web }}" rel="noopener">AsoBeast</a>'s copy adds reviewer
-  names, drafts and replied marks. The rating numbers above are AsoBeast's, from one country's store. Only written
+  names, drafts and replied marks. The rating numbers above are AsoBeast's, from one country's store, except for a Google Play app Google shows no rating for yet:
+  the hub counts its ratings in Play's review files, every country, stars-only ones included. Only written
   reviews of {{ reply_at | int }} stars or fewer are marked as worth a reply. A reply shows after the hub's next pull.
   {% if longer %}Only the newest are listed for {{ longer | join(", ") }}.{% endif %}</p>
 {% endblock %}

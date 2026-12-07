@@ -1,6 +1,7 @@
 import dataclasses
 import datetime as dt
 import io
+import re
 import zipfile
 from urllib.parse import unquote
 
@@ -222,3 +223,35 @@ def test_a_play_review_keeps_its_id_when_the_review_file_catches_up(cfg, conn):
     play_reports.pull(conn, cfg2, client)
     after = {r["reviewId"]: r for r in asobeast.saved_reviews(conn, app)["reviews"]}
     assert before["reviewId"] == "play-1792915200000" and after[before["reviewId"]]["userName"] == "Ana"
+
+
+def test_the_hub_counts_play_ratings_when_google_shows_none(cfg):
+    conn = db.connect(cfg.database_path)
+    cfg2, client, bucket = setup(cfg, conn)
+    with_reviews(bucket)
+    # The 2-star review edited in November is in both months' files: counted once, as edited.
+    edited = REVIEWS_OCT.splitlines()[2].replace(",2,,Stürzt", ",4,,Läuft jetzt").replace(
+        "2026-10-25T08:00:00Z,1792915200000,2026-10-25T08:00:00Z,1792915200000",
+        "2026-10-25T08:00:00Z,1792915200000,2026-11-02T08:00:00Z,1793606400000")
+    bucket.files[f"reviews/reviews_{PKG}_202611.csv"] = utf16(REVIEWS_NOV + edited + "\n")
+    play_reports.pull(conn, cfg2, client)
+    with conn:
+        db.save_snapshot(conn, "2026-10-28", "app", "lumen-android",
+                         {"latestSnapshot": {"ratingAvg": None, "ratingCount": None}})
+    conn.close()
+    page = TestClient(web.app)
+
+    def words(path):
+        return " ".join(re.sub(r"<[^>]+>", " ", page.get(path).text).split())
+
+    text = words("/apps/lumen-android")
+    assert "3.33 ★ 3 ratings, every country, counted by the hub" in text   # (5 + 4 + 1) / 3
+    assert "Läuft jetzt" in text and "Stürzt" not in text
+    assert "3 ratings, every country, counted by the hub" in words("/reviews")
+
+    conn = db.connect(cfg.database_path)
+    with conn:  # once Google shows its own rating, that one is shown
+        db.save_snapshot(conn, "2026-10-29", "app", "lumen-android",
+                         {"latestSnapshot": {"ratingAvg": 4.2, "ratingCount": 12}})
+    conn.close()
+    assert "4.20 ★ 12 ratings, US store" in words("/apps/lumen-android")

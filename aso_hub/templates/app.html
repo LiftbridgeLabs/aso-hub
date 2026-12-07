@@ -96,7 +96,7 @@
     <h2>Ratings and reviews</h2>
     {% if ratings.count %}
     <span><span class="rating">{{ "%.2f" | format(ratings.average) }}</span><span class="stars"> ★</span>
-      <small>{{ ratings.count }} rating{{ '' if ratings.count == 1 else 's' }}, US store</small></span>
+      <small>{{ ratings.count }} rating{{ '' if ratings.count == 1 else 's' }}, {{ ratings.where }}</small></span>
     {% else %}
     <small>{% if app.store == "google_play" %}Google Play isn't showing a star rating yet.{% else %}No ratings yet.{% endif %}</small>
     {% endif %}

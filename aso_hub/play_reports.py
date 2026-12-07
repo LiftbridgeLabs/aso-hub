@@ -140,7 +140,8 @@ def parse_reviews(raw: bytes) -> list[dict]:
                     "version": f"{name} ({code})" if name and code else name or code or None,
                     "language": (r.get("Reviewer Language") or "").strip() or None,
                     "repliedAt": _millis(r.get("Developer Reply Millis Since Epoch", "")) if reply else None,
-                    "replyText": reply or None})
+                    "replyText": reply or None,
+                    "updatedAt": _millis(r.get("Review Last Update Millis Since Epoch", "")) or when})
     return out
 
 
@@ -149,9 +150,14 @@ def pull_reviews(conn: sqlite3.Connection, client: Client, bucket: str, apps: li
     """Every Play app's reviews, from all its monthly review files, saved as one list per app."""
     day, count = dt.datetime.now(dt.UTC).date().isoformat(), 0
     for app in apps:
-        reviews = [r for f in files if _review_file(f["name"], app.google_package)
-                   for r in parse_reviews(download(client, bucket, f["name"]))]
-        reviews.sort(key=lambda r: r["reviewedAt"], reverse=True)
+        latest: dict[str, dict] = {}
+        for f in files:
+            if _review_file(f["name"], app.google_package):
+                for r in parse_reviews(download(client, bucket, f["name"])):
+                    # A review edited in a later month can be in two months' files; keep its newest copy.
+                    if r["reviewId"] not in latest or r["updatedAt"] > latest[r["reviewId"]]["updatedAt"]:
+                        latest[r["reviewId"]] = r
+        reviews = sorted(latest.values(), key=lambda r: r["reviewedAt"], reverse=True)
         with conn:
             db.save_snapshot(conn, day, "play_reviews", app.slug, {"reviews": reviews, "total": len(reviews)})
         count += len(reviews)

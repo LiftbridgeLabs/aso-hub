@@ -111,7 +111,13 @@ def ratings(conn: sqlite3.Connection, app: App, count: int = 5,
         return None
     snap = detail.get("latestSnapshot") or {}
     items = sorted(asobeast.saved_reviews(conn, app)["reviews"], key=lambda r: r["reviewedAt"], reverse=True)
-    return {"average": snap.get("ratingAvg"), "count": snap.get("ratingCount"),
+    average, total, where = snap.get("ratingAvg"), snap.get("ratingCount"), "US store"
+    if app.store == "google_play" and not total and items and db.latest_snapshot(conn, "play_reviews", app.slug)[0]:
+        # Google shows no rating until an app has enough; Play's review files hold every star
+        # rating, written or not, so the hub counts them itself.
+        average, total = sum(r["score"] for r in items) / len(items), len(items)
+        where = "every country, counted by the hub"
+    return {"average": average, "count": total, "where": where,
             "reviews": [r | {"state": asobeast.reply_state(r), "wants_reply": asobeast.wants_reply(r, reply_at)}
                         for r in items[:count]]}
 
