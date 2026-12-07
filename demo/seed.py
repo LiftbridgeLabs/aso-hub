@@ -105,6 +105,12 @@ def seed_keywords(conn, cfg) -> None:
                                 "text": "Would love a widget.", "reviewedAt": day_str(1) + "T09:30:00Z",
                                 "version": "1.4"})
             db.save_snapshot(conn, day_str(0), "reviews", app.slug, {"reviews": reviews})
+            if app.slug == "lumen-ios":  # Apple's own list adds a review from another country, with its reply
+                db.save_snapshot(conn, day_str(0), "apple_reviews", app.slug, {"reviews": [
+                    {"reviewId": "lumen-a1", "score": 2, "title": "Won't connect", "userName": "berlin_listener",
+                     "text": "Stuck on the sign-in screen.", "reviewedAt": day_str(3) + "T08:15:00Z",
+                     "territory": "DEU", "appleReply": {"text": "Sorry about that! Could you email us?",
+                                                        "state": "PUBLISHED", "at": day_str(2) + "T10:00:00Z"}}]})
 
 
 def main() -> None:

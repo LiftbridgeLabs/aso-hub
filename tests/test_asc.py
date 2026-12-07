@@ -124,6 +124,8 @@ class FakeApple:
             report, day = parts[3].split("_")
             return httpx.Response(200, json={"data": [
                 {"attributes": {"url": f"https://bucket.s3.us-west-2.amazonaws.com/files/{report}/{day}"}}]})
+        if path.endswith("/customerReviews"):
+            return httpx.Response(200, json={"data": [], "meta": {"paging": {"total": 0}}})
         if path == "/v1/salesReports":
             if request.url.params["filter[reportDate]"] == "2026-10-26":
                 return httpx.Response(200, content=tsv(SALES_HEADER, [sales_row("111", "1", 2)]))
@@ -221,7 +223,7 @@ def test_an_app_without_a_report_request_doesnt_stop_the_others(conn, client, ap
     settings = dataclasses.replace(cfg, apps=apps, asc_issuer_id="i", asc_key_id="k", asc_vendor_number="v")
     monkeypatch.setattr(type(settings), "read_secret", lambda self, path: "key")
     message = collect._pull_asc(settings, conn)
-    assert message.startswith("read 0 sales days and ")
+    assert message.startswith("read 0 sales days, ")
     assert message.endswith("; no store page reports requested yet: New (Apple)")
     assert db.daily_totals(conn, "111", "first_time_downloads")
 
@@ -255,6 +257,7 @@ def test_one_apps_failure_doesnt_stop_the_apps_after_it(conn, cfg, monkeypatch):
     monkeypatch.setattr(asc, "Client", lambda *a, **k: None)
     monkeypatch.setattr(asc, "pull_sales", lambda *a, **k: 0)
     monkeypatch.setattr(asc, "pull_app", pull_app)
+    monkeypatch.setattr(asc, "fetch_reviews", lambda client, app_id: {"reviews": [], "total": 0})
     apps = [dataclasses.replace(cfg.apps[0], slug="bad", name="Bad", apple_id="111"),
             dataclasses.replace(cfg.apps[0], slug="good", name="Good", apple_id="222")]
     settings = dataclasses.replace(cfg, apps=apps, asc_issuer_id="i", asc_key_id="k", asc_vendor_number="v")
@@ -297,3 +300,79 @@ def test_only_search_rows_count_as_search():
     browse[DISCOVERY_HEADER.index("Source Type")] = "App Store browse"
     totals = asc.add_report(metrics.DISCOVERY, tsv(DISCOVERY_HEADER, [browse]), asc.new_totals())
     assert totals[("2026-10-27", "US", "iPhone", "search_impressions")] == [0.0, 0.0]
+
+
+def review_item(rid, rating, created, territory, reply=None):
+    item = {"type": "customerReviews", "id": rid, "attributes": {
+        "rating": rating, "title": "Setup issue", "body": "Keeps loading.", "reviewerNickname": f"user-{rid}",
+        "createdDate": created, "territory": territory}}
+    if reply:
+        item["relationships"] = {"response": {"data": {"type": "customerReviewResponses", "id": reply}}}
+    return item
+
+
+def test_reviews_come_from_every_country_with_their_replies(conn, client, apple):
+    def reviews(request):
+        if request.url.params.get("cursor") == "2":
+            return httpx.Response(200, json={"data": [review_item("c", 4, "2026-10-18T11:48:08-07:00", "USA")]})
+        if request.url.path == "/v1/apps/111/customerReviews":
+            assert request.url.params["include"] == "response"
+            return httpx.Response(200, json={
+                "data": [review_item("a", 1, "2026-11-26T10:13:17-08:00", "SVK"),
+                         review_item("b", 5, "2026-11-04T08:04:49-08:00", "BGR", reply="resp-b")],
+                "included": [{"type": "customerReviewResponses", "id": "resp-b", "attributes": {
+                    "responseBody": "Thank you!", "state": "PENDING_PUBLISH",
+                    "lastModifiedDate": "2026-11-05T09:00:00-08:00"}}],
+                "meta": {"paging": {"total": 3}},
+                "links": {"next": "https://api.appstoreconnect.apple.com/v1/apps/111/customerReviews?cursor=2"}})
+        return apple(request)
+
+    client._api._transport = httpx.MockTransport(reviews)
+    found = asc.fetch_reviews(client, "111")
+    assert found["total"] == 3
+    first, second, third = found["reviews"]
+    assert (first["score"], first["territory"], first["reviewedAt"], first["appleReply"]) == (
+        1, "SVK", "2026-11-26T18:13:17Z", None)
+    assert second["appleReply"] == {"text": "Thank you!", "state": "PENDING_PUBLISH",
+                                    "at": "2026-11-05T09:00:00-08:00"}
+    assert third["reviewedAt"] == "2026-10-18T18:48:08Z" and third["userName"] == "user-c"
+
+
+def test_reviews_are_saved_even_without_a_report_request(conn, client, apple, cfg, monkeypatch):
+    from aso_hub import collect
+
+    def no_request(request):
+        if request.url.path == "/v1/apps/111/analyticsReportRequests":
+            return httpx.Response(200, json={"data": []})
+        if request.url.path == "/v1/apps/111/customerReviews":
+            return httpx.Response(200, json={"data": [review_item("a", 2, "2026-11-26T10:13:17-08:00", "SVK")]})
+        return apple(request)
+
+    client._api._transport = httpx.MockTransport(no_request)
+    monkeypatch.setattr(asc, "Client", lambda *a, **k: client)
+    monkeypatch.setattr(asc, "pull_sales", lambda *a, **k: 0)
+    app = dataclasses.replace(cfg.apps[0], slug="new", name="New", apple_id="111")
+    settings = dataclasses.replace(cfg, apps=[app], asc_issuer_id="i", asc_key_id="k", asc_vendor_number="v")
+    monkeypatch.setattr(type(settings), "read_secret", lambda self, path: "key")
+    assert "0 analytics files and 1 reviews" in collect._pull_asc(settings, conn)
+    saved, _ = db.latest_snapshot(conn, "apple_reviews", "new")
+    assert saved["reviews"][0]["territory"] == "SVK"
+
+
+def test_a_reviews_failure_is_reported_but_keeps_the_rest(conn, client, apple, cfg, monkeypatch):
+    from aso_hub import collect
+
+    def refused(request):
+        if request.url.path == "/v1/apps/111/customerReviews":
+            return httpx.Response(403)
+        return apple(request)
+
+    client._api._transport = httpx.MockTransport(refused)
+    monkeypatch.setattr(asc, "Client", lambda *a, **k: client)
+    monkeypatch.setattr(asc, "pull_sales", lambda *a, **k: 0)
+    app = dataclasses.replace(cfg.apps[0], slug="old", name="Old", apple_id="111")
+    settings = dataclasses.replace(cfg, apps=[app], asc_issuer_id="i", asc_key_id="k", asc_vendor_number="v")
+    monkeypatch.setattr(type(settings), "read_secret", lambda self, path: "key")
+    with pytest.raises(asc.AscError, match=r"Old \(Apple\) reviews: .*isn't allowed to read"):
+        collect._pull_asc(settings, conn)
+    assert db.daily_totals(conn, "111", "first_time_downloads")  # the analytics files were still read

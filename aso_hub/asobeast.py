@@ -132,16 +132,43 @@ REPLY_AT_OR_BELOW = 3
 
 
 def reply_state(review: dict) -> str:
-    """"replied", "draft" or "open". A Google Play reply is on the review itself;
-    what you mark or write in AsoBeast for any review sits under `reply`."""
+    """"replied", "draft" or "open". A Google Play reply is on the review itself, an
+    App Store Connect reply under `appleReply`; what you mark or write in AsoBeast for
+    any review sits under `reply`."""
     reply = review.get("reply") or {}
-    if review.get("repliedAt") or reply.get("repliedAt"):
+    if review.get("appleReply") or review.get("repliedAt") or reply.get("repliedAt"):
         return "replied"
     return "draft" if (reply.get("text") or "").strip() else "open"
 
 
 def wants_reply(review: dict, reply_at_or_below: float = REPLY_AT_OR_BELOW) -> bool:
     return review["score"] <= reply_at_or_below and reply_state(review) != "replied"
+
+
+def _same_review(review: dict) -> tuple:
+    """Apple's and AsoBeast's copies of a review share the reviewer's name and the second it was left."""
+    when = dt.datetime.fromisoformat(review["reviewedAt"].replace("Z", "+00:00"))
+    return review.get("userName"), when.astimezone(dt.UTC).replace(microsecond=0)
+
+
+def saved_reviews(conn: sqlite3.Connection, app: App) -> dict:
+    """An app's saved reviews: {"reviews": [...], "total": how many the store has}. AsoBeast
+    reads one country's store; for an Apple app the hub also reads Apple's own list (every
+    country, with the replies posted in App Store Connect). The two are merged, keeping
+    AsoBeast's app version, draft and replied mark, and any review only AsoBeast has."""
+    beast = db.latest_snapshot(conn, "reviews", app.slug)[0] or {}
+    apple = db.latest_snapshot(conn, "apple_reviews", app.slug)[0] if app.store == "app_store" else None
+    if apple is None:
+        return {"reviews": beast.get("reviews", []), "total": beast.get("total")}
+    theirs = {_same_review(r): r for r in beast.get("reviews", [])}
+    merged = []
+    for r in apple.get("reviews", []):
+        match = theirs.pop(_same_review(r), {})
+        merged.append(r | {k: match[k] for k in ("version", "reply", "language", "translation")
+                           if match.get(k) is not None})
+    merged += theirs.values()
+    unread = max(0, (apple.get("total") or 0) - len(apple.get("reviews", [])))
+    return {"reviews": merged, "total": len(merged) + unread}
 
 
 def is_hidden(keyword: dict, prefs: dict) -> bool:

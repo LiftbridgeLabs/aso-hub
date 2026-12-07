@@ -10,7 +10,7 @@ from fastapi import Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import asobeast, db, keywords, metrics, overlay, settings, status
+from . import asobeast, db, keywords, metrics, overlay, settings, status, territories
 
 SOURCE_NAMES = {"asc": "App Store Connect", "asobeast": "AsoBeast", "play": "Google Play"}
 PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters["short_date"] = metrics.short_date
+templates.env.filters["country"] = territories.name
 templates.env.filters["month"] = lambda ym: dt.date.fromisoformat(f"{ym}-01").strftime("%b %Y")
 
 

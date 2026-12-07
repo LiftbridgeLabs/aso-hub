@@ -9,7 +9,7 @@ import sqlite3
 import statistics
 from dataclasses import dataclass
 
-from . import asobeast, db, metrics, play
+from . import asobeast, db, metrics, play, territories
 from .settings import App, Settings
 
 # How long a new review stays on the list unless it gets a reply.
@@ -138,8 +138,7 @@ def new_review(conn: sqlite3.Connection, app: App, cfg: dict, settings: Settings
     found = []
     reply_at = cfg.get("reply_at_or_below", asobeast.REPLY_AT_OR_BELOW)
     since = (_today() - dt.timedelta(days=REVIEW_OPEN_DAYS)).isoformat()
-    reviews, _ = db.latest_snapshot(conn, "reviews", app.slug)
-    for r in (reviews or {}).get("reviews", []):
+    for r in asobeast.saved_reviews(conn, app)["reviews"]:
         if r["reviewedAt"][:10] < since or asobeast.reply_state(r) == "replied":
             continue
         text = (r.get("title") or "").strip()
@@ -147,7 +146,9 @@ def new_review(conn: sqlite3.Connection, app: App, cfg: dict, settings: Settings
         quote = f"“{text}”" if text else ""
         if body:
             quote += (" " if quote else "") + (body[:160] + "…" if len(body) > 160 else body)
-        head = f"{app.label}, {metrics.short_date(r['reviewedAt'])}, version {r.get('version') or '?'}: {quote}"
+        where = [territories.name(r["territory"])] if r.get("territory") else []
+        where += [f"version {r['version']}"] if r.get("version") else []
+        head = ", ".join([app.label, metrics.short_date(r["reviewedAt"]), *where]) + f": {quote}"
         if r["score"] <= reply_at:
             found.append(Finding("new_review", app.slug, r["reviewId"], f"New {r['score']}★ review",
                                  f"{head} Reply in {REPLY_WHERE[app.store]}.", "medium"))

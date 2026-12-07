@@ -22,10 +22,10 @@
     {% endfor %}
   </div>
 </section>
-<p class="note">Reviews with text, as <a href="{{ asobeast_web }}" rel="noopener">AsoBeast</a> reads them. A rating
-  without text counts in the numbers above but has nothing to list. Only reviews of {{ reply_at | int }} stars or fewer
-  are marked as worth a reply. Google Play replies show
-  on their own. If you answer an Apple review in App Store Connect, mark it replied in AsoBeast; the hub shows that
-  after its next pull.
-  {% if longer %}Only the newest 100 are listed for {{ longer | join(", ") }}.{% endif %}</p>
+<p class="note">Reviews with text. Apple apps' reviews come from App Store Connect, from every country, with
+  the replies you post there; Google Play reviews, as <a href="{{ asobeast_web }}" rel="noopener">AsoBeast</a> reads
+  them. AsoBeast's drafts and replied marks show on both. A rating without text counts in the numbers above but has
+  nothing to list; those numbers are AsoBeast's, from one country's store. Only reviews of {{ reply_at | int }} stars
+  or fewer are marked as worth a reply. A reply shows after the hub's next pull.
+  {% if longer %}Only the newest are listed for {{ longer | join(", ") }}.{% endif %}</p>
 {% endblock %}

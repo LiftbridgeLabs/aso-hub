@@ -3,6 +3,7 @@
 One source failing doesn't stop the others; each run is recorded so the pages
 can say what is fresh and what isn't.
 """
+import datetime as dt
 import sqlite3
 import sys
 import traceback
@@ -25,7 +26,7 @@ def _pull_asc(settings: Settings, conn: sqlite3.Connection) -> str:
                            "(ASC_ISSUER_ID, ASC_KEY_ID, ASC_KEY_PATH, ASC_VENDOR_NUMBER).")
     client = asc.Client(settings.asc_issuer_id, settings.asc_key_id, key)
     days = asc.pull_sales(conn, client, settings.asc_vendor_number)
-    files, waiting, failed = 0, [], []
+    files, reviews, waiting, failed = 0, 0, [], []
     for app in settings.apps:
         if app.store == "app_store":
             try:
@@ -38,10 +39,20 @@ def _pull_asc(settings: Settings, conn: sqlite3.Connection) -> str:
             except httpx.HTTPError as e:
                 # Network errors can carry a report file's presigned link; keep only the kind.
                 failed.append(f"{app.label}: couldn't reach Apple ({type(e).__name__})")
+            # Reviews need no report request, so a new app gets them too.
+            try:
+                found = asc.fetch_reviews(client, app.apple_id)
+                with conn:
+                    db.save_snapshot(conn, dt.date.today().isoformat(), "apple_reviews", app.slug, found)
+                reviews += len(found["reviews"])
+            except asc.AscError as e:
+                failed.append(f"{app.label} reviews: {e}")
+            except httpx.HTTPError as e:
+                failed.append(f"{app.label} reviews: couldn't reach Apple ({type(e).__name__})")
     if failed:
         # Raised after the loop, so one app's problem doesn't stop the apps after it.
         raise asc.AscError("; ".join(failed))
-    message = f"read {days} sales days and {files} analytics files"
+    message = f"read {days} sales days, {files} analytics files and {reviews} reviews"
     return message + (f"; no store page reports requested yet: {', '.join(waiting)}" if waiting else "")
 
 

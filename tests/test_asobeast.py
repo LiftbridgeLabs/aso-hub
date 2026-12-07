@@ -297,7 +297,7 @@ def test_reviews_page_lists_every_app_and_filters(cfg):
 
     everything = page.get("/reviews").text
     assert everything.index("Crashes &lt;b&gt;often") < everything.index("Old favorite")  # newest first, escaped
-    assert "All (2)" in everything and "Worth a reply (1)" in everything and "Only the newest 100" in everything
+    assert "All (2)" in everything and "Worth a reply (1)" in everything and "Only the newest are listed" in everything
     waiting = page.get("/reviews?needs_reply=1").text
     assert "Crashes" in waiting and "Old favorite" not in waiting
     assert "Reply in Play Console" in waiting
@@ -323,3 +323,49 @@ def test_reviews_page_marks_only_poor_ones(cfg):
     conn.close()
     text = TestClient(web.app).get("/reviews").text
     assert "Worth a reply (1)" in text and text.count("no reply yet") == 1
+
+
+def apple_review(rid, score, when, territory, user, reply=None):
+    return {"reviewId": rid, "score": score, "title": "Setup issue", "text": "Keeps loading the start page.",
+            "userName": user, "reviewedAt": when, "territory": territory, "appleReply": reply}
+
+
+def test_apple_reviews_cover_every_country_and_keep_asobeast_drafts(cfg, conn, monkeypatch):
+    monkeypatch.setattr(rules, "_today", lambda: TODAY)
+    save(conn, "apple_reviews", "lumen-ios", {"total": 3, "reviews": [
+        apple_review("x1", 1, "2026-10-26T18:13:17Z", "SVK", "Marek"),
+        apple_review("x2", 4, "2026-10-18T18:48:08Z", "USA", "Billy")]})
+    save(conn, "reviews", "lumen-ios", {"reviews": [
+        review("14682698287", 4, "2026-10-18") | {"userName": "Billy", "reviewedAt": "2026-10-18T18:48:08.000Z",
+                                                  "reply": {"text": "Great to hear", "repliedAt": None}},
+        review("14616981649", 5, "2026-10-02") | {"userName": "Jason"}]})   # only AsoBeast has it
+    merged = asobeast.saved_reviews(conn, cfg.apps[0])
+    assert [r["userName"] for r in merged["reviews"]] == ["Marek", "Billy", "Jason"]
+    assert merged["reviews"][1]["version"] == "1.12" and merged["reviews"][1]["reply"]["text"] == "Great to hear"
+    assert merged["total"] == 4                                              # one Apple review not read
+
+    [found] = [f for f in rules.findings(only(cfg, "new_review"), conn) if f.rule == "new_review"]
+    assert found.key == "x1" and found.kind == "do" and "Lumen (Apple), Oct 26, Slovakia: “Setup issue”" in found.detail
+
+    text = " ".join(TestClient(web.app).get("/reviews").text.split())
+    assert "Marek · Slovakia" in text and "Draft: Great to hear" in text and "Jason" in text
+    assert "Worth a reply (1)" in text
+
+
+def test_a_reply_in_app_store_connect_counts_as_replied(cfg, conn, monkeypatch):
+    monkeypatch.setattr(rules, "_today", lambda: TODAY)
+    reply = {"text": "Could you email us?", "state": "PENDING_PUBLISH", "at": "2026-10-27T10:00:00Z"}
+    save(conn, "apple_reviews", "lumen-ios", {"reviews": [
+        apple_review("x1", 1, "2026-10-26T18:13:17Z", "SVK", "Marek", reply)]})
+    assert rules.findings(only(cfg, "new_review"), conn) == []
+    text = " ".join(TestClient(web.app).get("/reviews").text.split())
+    assert "Worth a reply (0)" in text and "replied" in text
+    assert "Your reply (Apple hasn't published it yet): Could you email us?" in text
+
+
+def test_google_play_apps_keep_asobeast_reviews(cfg, conn):
+    save(conn, "apple_reviews", "lumen-android", {"reviews": [
+        apple_review("x1", 1, "2026-10-26T18:13:17Z", "SVK", "M")]})
+    save(conn, "reviews", "lumen-android", {"reviews": [review("r1", 5, "2026-10-26")]})
+    android = next(a for a in cfg.apps if a.slug == "lumen-android")
+    assert [r["reviewId"] for r in asobeast.saved_reviews(conn, android)["reviews"]] == ["r1"]

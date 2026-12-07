@@ -241,6 +241,44 @@ def save_instance(conn: sqlite3.Connection, app_id: str, report: str, processing
                      (app_id, report, processing_date, instance_id, db.now()))
 
 
+# Apple's own list of an app's reviews: every country, and the reply posted in App Store
+# Connect. The Sales-role key can read it. At most this many pages of 200, newest first.
+REVIEW_PAGES = 5
+
+
+def _utc(text: str) -> str:
+    """Apple's "2026-11-26T10:13:17-08:00" -> "2026-11-26T18:13:17Z", the form AsoBeast uses."""
+    return dt.datetime.fromisoformat(text).astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def fetch_reviews(client: Client, app_id: str) -> dict:
+    """{"reviews": [...newest first], "total": how many Apple has}. Apple doesn't say which
+    app version a review was left on; AsoBeast's copy does, for the reviews it has."""
+    page = client.get(f"/v1/apps/{app_id}/customerReviews", {
+        "sort": "-createdDate", "limit": 200, "include": "response",
+        "fields[customerReviewResponses]": "responseBody,lastModifiedDate,state"})
+    total = (page.get("meta") or {}).get("paging", {}).get("total")
+    reviews = []
+    for _ in range(REVIEW_PAGES):
+        replies = {r["id"]: r["attributes"] for r in page.get("included", [])
+                   if r.get("type") == "customerReviewResponses"}
+        for item in page.get("data", []):
+            a = item["attributes"]
+            link = ((item.get("relationships") or {}).get("response") or {}).get("data") or {}
+            reply = replies.get(link.get("id"))
+            reviews.append({
+                "reviewId": item["id"], "score": a["rating"], "title": a.get("title"), "text": a.get("body"),
+                "userName": a.get("reviewerNickname"), "reviewedAt": _utc(a["createdDate"]),
+                "territory": a.get("territory"),
+                "appleReply": {"text": reply.get("responseBody"), "state": reply.get("state"),
+                               "at": reply.get("lastModifiedDate")} if reply else None})
+        nxt = (page.get("links") or {}).get("next")
+        if not nxt:
+            break
+        page = client.get(nxt.removeprefix(API))
+    return {"reviews": reviews, "total": max(total or 0, len(reviews))}
+
+
 # Apple's crash counts by app version, device and OS version. Apple fills this
 # report only from users who share analytics with developers, and only once at
 # least five of them hit crashes; a day can still grow for five days.
