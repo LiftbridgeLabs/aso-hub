@@ -368,4 +368,16 @@ def test_google_play_apps_keep_asobeast_reviews(cfg, conn):
         apple_review("x1", 1, "2026-10-26T18:13:17Z", "SVK", "M")]})
     save(conn, "reviews", "lumen-android", {"reviews": [review("r1", 5, "2026-10-26")]})
     android = next(a for a in cfg.apps if a.slug == "lumen-android")
-    assert [r["reviewId"] for r in asobeast.saved_reviews(conn, android)["reviews"]] == ["r1"]
+    assert [r["score"] for r in asobeast.saved_reviews(conn, android)["reviews"]] == [5]  # AsoBeast's, not Apple's
+
+
+def test_an_ambiguous_copy_moves_no_reply_mark(cfg, conn):
+    marked = {"text": "", "repliedAt": "2026-10-27T10:00:00Z"}
+    save(conn, "apple_reviews", "lumen-ios", {"reviews": [
+        apple_review("x1", 1, "2026-10-26T18:13:17Z", "SVK", "Sam"),
+        apple_review("x2", 2, "2026-10-26T18:13:17Z", "SVK", "Sam")]})
+    save(conn, "reviews", "lumen-ios", {"reviews": [
+        review("b1", 2, "2026-10-26") | {"userName": "Sam", "reviewedAt": "2026-10-26T18:13:17.000Z",
+                                         "reply": marked}]})
+    merged = asobeast.saved_reviews(conn, cfg.apps[0])["reviews"]
+    assert [asobeast.reply_state(r) for r in merged] == ["open", "open", "replied"]  # kept apart, none lost

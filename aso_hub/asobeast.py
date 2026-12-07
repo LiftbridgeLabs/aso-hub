@@ -150,12 +150,24 @@ def wants_reply(review: dict, reply_at_or_below: float = REPLY_AT_OR_BELOW) -> b
     return review["score"] <= reply_at_or_below and reply_state(review) != "replied" and has_words(review)
 
 
+EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
+
+
+def _left_at(review: dict) -> dt.datetime:
+    return dt.datetime.fromisoformat(review["reviewedAt"].replace("Z", "+00:00")).astimezone(dt.UTC)
+
+
 def _same_review(review: dict, by_name: bool) -> tuple:
-    """A store's and AsoBeast's copies of a review were left in the same second, and on the
-    App Store by the same name (Google Play's review files name no one)."""
-    when = dt.datetime.fromisoformat(review["reviewedAt"].replace("Z", "+00:00"))
-    second = when.astimezone(dt.UTC).replace(microsecond=0)
-    return (review.get("userName"), second) if by_name else (second,)
+    """A store's and AsoBeast's copies of a review: on the App Store, the same name and second;
+    on Google Play (whose review files name no one), the same millisecond."""
+    when = _left_at(review)
+    return (review.get("userName"), when.replace(microsecond=0)) if by_name else (play_id(review),)
+
+
+def play_id(review: dict) -> str:
+    """A Google Play review's lasting id: the millisecond it was left, which Play's review file
+    and AsoBeast's copy share, so a review seen first in one keeps its to-do when the other catches up."""
+    return f"play-{(_left_at(review) - EPOCH) // dt.timedelta(milliseconds=1)}"
 
 
 # What AsoBeast's copy fills in when the store's own copy lacks it.
@@ -167,21 +179,30 @@ def saved_reviews(conn: sqlite3.Connection, app: App) -> dict:
     reads one country's store. The hub also reads the store's own list, every country with
     the replies posted there: App Store Connect's for an Apple app, Play Console's review
     files for a Google Play app. The two are merged, keeping AsoBeast's reviewer name, app
-    version, draft and replied mark, and any review only AsoBeast has."""
+    version, draft and replied mark, and any review only AsoBeast has. A copy that could
+    match more than one review is left unmerged, so no reply mark moves to the wrong review."""
     beast = db.latest_snapshot(conn, "reviews", app.slug)[0] or {}
     own = db.latest_snapshot(conn, "apple_reviews" if app.store == "app_store" else "play_reviews", app.slug)[0]
+    play = app.store == "google_play"
     if own is None:
-        return {"reviews": beast.get("reviews", []), "total": beast.get("total")}
-    by_name = app.store == "app_store"
-    theirs = {_same_review(r, by_name): r for r in beast.get("reviews", [])}
+        found = beast.get("reviews", [])
+        return {"reviews": [r | {"reviewId": play_id(r)} for r in found] if play else found,
+                "total": beast.get("total")}
+    by_name, mine = not play, own.get("reviews", [])
+    theirs: dict[tuple, list[dict]] = {}
+    for r in beast.get("reviews", []):
+        theirs.setdefault(_same_review(r, by_name), []).append(r)
+    ours: dict[tuple, int] = {}
+    for r in mine:
+        ours[_same_review(r, by_name)] = ours.get(_same_review(r, by_name), 0) + 1
     merged = []
-    for r in own.get("reviews", []):
-        match = theirs.pop(_same_review(r, by_name), {})
-        r = r | {k: match[k] for k in FROM_ASOBEAST if r.get(k) is None and match.get(k) is not None}
-        if not by_name and match.get("reviewId"):
-            r["reviewId"] = match["reviewId"]  # Google's own id, which the hub's earlier to-dos used
-        merged.append(r)
-    merged += theirs.values()
+    for r in mine:
+        key = _same_review(r, by_name)
+        if ours[key] == 1 and len(theirs.get(key, [])) == 1:
+            match = theirs.pop(key)[0]
+            r = r | {k: match[k] for k in FROM_ASOBEAST if r.get(k) is None and match.get(k) is not None}
+        merged.append(r | {"reviewId": play_id(r)} if play else r)
+    merged += [r | {"reviewId": play_id(r)} if play else r for rs in theirs.values() for r in rs]
     # AsoBeast's extra reviews may be ones past the newest the store gave, so they aren't added to its total.
     return {"reviews": merged, "total": max(own.get("total") or 0, len(merged))}
 

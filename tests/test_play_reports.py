@@ -153,7 +153,7 @@ REVIEW_COLUMNS = ("Package Name,App Version Code,App Version Name,Reviewer Langu
 REVIEWS_OCT = REVIEW_COLUMNS + (
     f"{PKG},21,1.0,en,tegu,2026-10-23T05:26:39Z,1792733199540,2026-10-23T05:26:39Z,1792733199540,5,,"
     "Works with my server,2026-10-29T10:37:52Z,1793270272899,Thanks for the review!,http://play.google.com/console\n"
-    f"{PKG},21,1.0,de,a16x,2026-10-25T08:00:00Z,1792908000000,2026-10-25T08:00:00Z,1792908000000,2,,"
+    f"{PKG},21,1.0,de,a16x,2026-10-25T08:00:00Z,1792915200000,2026-10-25T08:00:00Z,1792915200000,2,,"
     "Stürzt beim Start ab,,,,http://play.google.com/console\n")
 REVIEWS_NOV = REVIEW_COLUMNS + (
     f"{PKG},31,1.0,en,XQ-BQ72,2026-10-27T07:07:52Z,1793084872693,2026-10-27T07:07:52Z,1793084872693,1,,,,,,\n")
@@ -162,7 +162,8 @@ REVIEWS_NOV = REVIEW_COLUMNS + (
 def with_reviews(bucket):
     bucket.files |= {f"reviews/reviews_{PKG}_202610.csv": utf16(REVIEWS_OCT),
                      f"reviews/reviews_{PKG}_202611.csv": utf16(REVIEWS_NOV),
-                     "reviews/reviews_com.example.other_202611.csv": utf16(REVIEWS_NOV)}
+                     "reviews/reviews_com.example.other_202611.csv": utf16(REVIEWS_NOV),
+                     f"reviews/reviews_{PKG}_beta_202611.csv": utf16(REVIEWS_NOV)}  # another app, same start
     bucket.updated |= dict.fromkeys(bucket.files, "2026-10-30T10:00:00Z")
 
 
@@ -192,7 +193,7 @@ def test_play_reviews_merge_with_asobeast_and_star_only_ratings_need_no_reply(cf
              "version": "1.0", "reviewedAt": "2026-10-23T05:26:39.540Z", "repliedAt": "2026-10-29T10:37:52.899Z",
              "replyText": "Thanks for the review!", "reply": None}]})
     merged = asobeast.saved_reviews(conn, cfg.app("lumen-android"))["reviews"]
-    assert [(r["reviewId"], r["userName"]) for r in merged][2] == ("6efb3d7d", "Braithe")  # Google's id kept
+    assert [(r["reviewId"], r["userName"]) for r in merged][2] == ("play-1792733199540", "Braithe")
     assert len(merged) == 3
 
     found = {f.title: f for f in rules.findings(
@@ -205,3 +206,19 @@ def test_play_reviews_merge_with_asobeast_and_star_only_ratings_need_no_reply(cf
     text = " ".join(TestClient(web.app).get("/reviews").text.split())
     assert "Stars only, no written review." in text and "German" in text and "Braithe" in text
     assert "Worth a reply (1)" in text                                       # the 2★ one, not the star-only one
+
+
+def test_a_play_review_keeps_its_id_when_the_review_file_catches_up(cfg, conn):
+    from aso_hub import asobeast
+
+    app = cfg.app("lumen-android")
+    seen_first = {"reviewId": "google-id", "userName": "Ana", "score": 2, "title": None, "text": "Crashes",
+                  "reviewedAt": "2026-10-25T08:00:00.000Z", "repliedAt": None}
+    with conn:
+        db.save_snapshot(conn, "2026-10-25", "reviews", "lumen-android", {"reviews": [seen_first]})
+    [before] = asobeast.saved_reviews(conn, app)["reviews"]
+    cfg2, client, bucket = setup(cfg, conn)
+    with_reviews(bucket)
+    play_reports.pull(conn, cfg2, client)
+    after = {r["reviewId"]: r for r in asobeast.saved_reviews(conn, app)["reviews"]}
+    assert before["reviewId"] == "play-1792915200000" and after[before["reviewId"]]["userName"] == "Ana"

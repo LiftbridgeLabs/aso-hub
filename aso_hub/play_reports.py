@@ -16,6 +16,7 @@ behind. They name no reviewer; AsoBeast's copy does, for the reviews it has.
 import csv
 import datetime as dt
 import io
+import re
 import sqlite3
 import urllib.parse
 import zipfile
@@ -112,7 +113,8 @@ def _wanted(name: str, package: str) -> bool:
 
 
 def _review_file(name: str, package: str) -> bool:
-    return name.startswith(f"reviews/reviews_{package}_") and name.endswith(".csv")
+    """This app's monthly review file, and not one of an app whose package starts the same."""
+    return re.fullmatch(rf"reviews/reviews_{re.escape(package)}_\d{{6}}\.csv", name) is not None
 
 
 def _millis(value: str) -> str | None:
