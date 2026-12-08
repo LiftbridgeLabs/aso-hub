@@ -191,3 +191,17 @@ def test_country_names_from_two_and_three_letter_codes():
     assert territories.name("gb") == "United Kingdom"
     assert territories.name("PR") == "Puerto Rico"   # Google Play only
     assert territories.name("Other") == "Other"      # Google's group for the rest
+
+
+def test_overview_counts_reviews_before_any_store_numbers(cfg, page):
+    import datetime as dt
+    now = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    conn = db.connect(cfg.database_path)
+    with conn:
+        db.save_snapshot(conn, now[:10], "apple_reviews", "lumen-ios", {"total": 1, "reviews": [
+            {"reviewId": "a1", "score": 2, "title": "Stuck", "text": "Won't sign in.", "userName": "sam",
+             "reviewedAt": now, "territory": "SVK", "appleReply": None}]})
+    conn.close()
+    home = words(page.get("/").text)
+    assert "Downloads, 7 days – no store numbers yet" in home
+    assert "New reviews, 7 days 1 1 waiting for a reply" in home

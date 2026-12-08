@@ -20,17 +20,17 @@
 {% set t = totals %}
 <div class="tiles totals">
   <div class="tile"><div class="label">Downloads, {{ periods[days] }}</div>
-    <div class="value">{{ (t.downloads if t else none) | num }}</div>
-    <div class="sub">{% if t %}{{ change_chip(t.change) }} vs the {{ periods[days] }} before{% else %}no store numbers yet{% endif %}</div></div>
+    <div class="value">{{ t.downloads | num }}</div>
+    <div class="sub">{% if t.figures %}{{ change_chip(t.change) }} vs the {{ periods[days] }} before{% else %}no store numbers yet{% endif %}</div></div>
   <div class="tile"><div class="label">App Store proceeds, {{ periods[days] }}</div>
-    <div class="value">{{ (t.proceeds if t else none) | money }}</div>
+    <div class="value">{{ t.proceeds | money }}</div>
     <div class="sub">from Apple's analytics</div></div>
   <a class="tile" href="/actions"><div class="label">To do</div>
     <div class="value">{{ todo_count }}</div>
-    <div class="sub">{% if t %}{{ t.fyi }} worth knowing{% else %}&nbsp;{% endif %}</div></a>
+    <div class="sub">{{ t.fyi }} worth knowing</div></a>
   <a class="tile" href="/reviews"><div class="label">New reviews, {{ periods[days] }}</div>
-    <div class="value">{{ (t.reviews if t else none) | num }}</div>
-    <div class="sub">{% if t and t.waiting %}{{ t.waiting }} waiting for a reply{% elif t %}none waiting for a reply{% else %}&nbsp;{% endif %}</div></a>
+    <div class="value">{{ t.reviews | num }}</div>
+    <div class="sub">{% if t.waiting %}{{ t.waiting }} waiting for a reply{% else %}none waiting for a reply{% endif %}</div></a>
 </div>
 
 <section class="panel flush">

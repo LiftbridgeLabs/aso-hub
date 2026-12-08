@@ -248,12 +248,13 @@ def overview(request: Request, days: int = 7):
         proceeds = [f["proceeds"] for f in shown if f["proceeds"] is not None]
         reviews = keywords.all_reviews(conn, cfg.apps, _reply_at(cfg))["reviews"]
         since = (dt.date.today() - dt.timedelta(days=days - 1)).isoformat()
-        totals = {"downloads": sum(f["value"] for f in shown), "change": sum(f["change"] for f in shown),
-                  "proceeds": sum(proceeds) if proceeds else None,
+        # Downloads need store numbers; reviews and actions don't.
+        totals = {"figures": bool(shown), "downloads": sum(f["value"] for f in shown) if shown else None,
+                  "change": sum(f["change"] for f in shown), "proceeds": sum(proceeds) if proceeds else None,
                   "todo": sum(r["todo"] for r in rows), "fyi": sum(r["fyi"] for r in rows),
                   "reviews": sum(1 for r in reviews if (r.get("reviewedAt") or "")[:10] >= since),
                   "waiting": sum(1 for r in reviews if r["wants_reply"])}
-        return page(request, "overview.html", cfg, conn, rows=rows, totals=totals if shown else None, days=days)
+        return page(request, "overview.html", cfg, conn, rows=rows, totals=totals, days=days)
 
 
 @app.get("/apps/{slug}", response_class=HTMLResponse)
