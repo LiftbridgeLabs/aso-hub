@@ -1,106 +1,65 @@
 {% extends "base.html" %}
 {% from "_icon.html" import icon %}
+{% macro change_chip(change) -%}
+<span class="chip {{ 'up' if change > 0 else 'down' if change < 0 else '' }}">
+  {{- '▲ +' if change > 0 else '▼ −' if change < 0 else '' }}{{ change | abs | num }}</span>
+{%- endmacro %}
 {% block content %}
 <div class="head">
   <h1>Overview</h1>
   {% include "_periods.html" %}
 </div>
-{% if not cards %}
+{% if not rows %}
 <section class="panel">
   <h2>No apps yet</h2>
   <p><a href="/settings/connections">Connect AsoBeast and your stores</a>, or <a href="/settings/apps">add an app</a>.
     Then pull the numbers under <a href="/settings/schedule">Schedule</a>.</p>
 </section>
-{% endif %}
-<div class="cards">
-  {% for c in cards %}
-  <section class="card">
-    <div class="card-head">
-      {{ icon(c.app, details, "m") }}
-      <div>
-        <h2><a href="/apps/{{ c.app.slug }}?days={{ days }}">{{ c.app.label }}</a></h2>
-        <p>{{ "Google Play" if c.app.store == "google_play" else "App Store" }}
-          {%- if c.ratings and c.ratings.count %} · {{ "%.2f" | format(c.ratings.average) }}★ from {{ c.ratings.count }}
-          rating{{ '' if c.ratings.count == 1 else 's' }}{% endif %}</p>
-      </div>
-    </div>
+{% else %}
 
-    {% set s = c.store %}
-    {% if s is none %}
-      {% set g = c.play %}
-      {% if g and not g.empty %}
-      <div class="hero">
-        <div>
-          <div class="label">Installs, {{ periods[days] }} to {{ g.end | short_date }}</div>
-          <div class="value">{{ g.installs_period | num }}</div>
-        </div>
-        {% with sp = c.spark, label = periods[days] %}{% include "_spark.html" %}{% endwith %}
-      </div>
-      {% set change = g.installs_change %}
-      <div class="sub"><span class="chip {{ 'up' if change > 0 else 'down' if change < 0 else '' }}">
-        {{ '▲ +' if change > 0 else '▼ −' if change < 0 else '' }}{{ change | abs | num }}</span>
-        <small>vs the {{ periods[days] }} before</small></div>
-      <div class="minis">
-        <div><div class="label">Store visitors{% if g.store_end %} to {{ g.store_end | short_date }}{% endif %}</div>
-          <div class="value">{{ g.visitors_period | num }}</div>
-          {% if g.conversion is not none %}<small>{{ g.conversion | pct }} installed</small>{% endif %}</div>
-        <div><div class="label">In-app purchases</div>
-          <div class="value">{{ g.purchases_period | num }}</div>
-          <small>{{ (c.crashes or []) | length }} crash{{ '' if (c.crashes or []) | length == 1 else 'es' }} in 30 days</small></div>
-      </div>
-      {% else %}
-      <p class="note">No Google Play report files read yet.</p>
-      {% endif %}
-    {% elif s.empty %}
-      <p class="note">No App Store Connect data yet.</p>
-    {% else %}
-      <div class="hero">
-        <div>
-          <div class="label">Downloads, {{ periods[days] }}</div>
-          <div class="value">{{ s.downloads_period | num }}</div>
-        </div>
-        {% with sp = c.spark, label = periods[days] %}{% include "_spark.html" %}{% endwith %}
-      </div>
-      {% set change = s.downloads_change %}
-      <div class="sub"><span class="chip {{ 'up' if change > 0 else 'down' if change < 0 else '' }}">
-        {{ '▲ +' if change > 0 else '▼ −' if change < 0 else '' }}{{ change | abs | num }}</span>
-        <small>vs the {{ periods[days] }} before</small></div>
-      <div class="minis">
-        <div><div class="label">Downloads {{ s.sales_day | short_date }}</div>
-          <div class="value">{{ s.downloads_day | num }} <small>{{ s.downloads_us_day | num }} US</small></div></div>
-        <div><div class="label">Proceeds, {{ periods[days] }}</div>
-          <div class="value">{{ s.proceeds_period | money }}</div>
-          <small>{{ s.proceeds_day | money }} on {{ s.analytics_day | short_date }}</small></div>
-        {% set f = s.funnel %}
-        {% if f %}
-        <div><div class="label">Seen in App Store search</div>
-          <div class="value">{{ f.search | num }}</div>
-          <small>{% if f.search is none %}not read yet{% else %}{% if f.search_since %}{{ f.search_since | short_date }} {% endif %}to {{ f.end | short_date }}{% endif %}</small></div>
-        {% endif %}
-      </div>
-    {% endif %}
-
-    {% if c.moves or c.ranked %}
-    <div>
-      <p class="section-label">Keyword moves, {{ c.market | upper }}{{ " public search" if c.app.store == "app_store" else "" }}, 7 days</p>
-      {% if c.moves %}
-      <ul class="moves">
-        {% for m in c.moves %}
-        <li><span class="{{ 'up' if m.change > 0 else 'down' }}">{{ '▲' if m.change > 0 else '▼' }}</span>
-          <span class="kw">{{ m.text }}</span> <small>{{ m.before | pos }} → {{ m.after | pos }}</small></li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="note">No moves in the keywords shown here.</p>
-      {% endif %}
-    </div>
-    {% endif %}
-
-    <div class="card-foot">
-      <a class="chip {{ 'todo' if c.todo else '' }}" href="/apps/{{ c.app.slug }}#actions">{{ c.todo }} to do</a>
-      <a class="chip" href="/apps/{{ c.app.slug }}#fyi">{{ c.fyi }} worth knowing</a>
-    </div>
-  </section>
-  {% endfor %}
+{% set t = totals %}
+<div class="tiles totals">
+  <div class="tile"><div class="label">Downloads, {{ periods[days] }}</div>
+    <div class="value">{{ (t.downloads if t else none) | num }}</div>
+    <div class="sub">{% if t %}{{ change_chip(t.change) }} vs the {{ periods[days] }} before{% else %}no store numbers yet{% endif %}</div></div>
+  <div class="tile"><div class="label">App Store proceeds, {{ periods[days] }}</div>
+    <div class="value">{{ (t.proceeds if t else none) | money }}</div>
+    <div class="sub">from Apple's analytics</div></div>
+  <a class="tile" href="/actions"><div class="label">To do</div>
+    <div class="value">{{ todo_count }}</div>
+    <div class="sub">{% if t %}{{ t.fyi }} worth knowing{% else %}&nbsp;{% endif %}</div></a>
+  <a class="tile" href="/reviews"><div class="label">New reviews, {{ periods[days] }}</div>
+    <div class="value">{{ (t.reviews if t else none) | num }}</div>
+    <div class="sub">{% if t and t.waiting %}{{ t.waiting }} waiting for a reply{% elif t %}none waiting for a reply{% else %}&nbsp;{% endif %}</div></a>
 </div>
+
+<section class="panel flush">
+  <div class="scroll">
+  <table class="apps">
+    <thead><tr><th>App</th><th>Downloads</th><th>Change</th><th class="trend">Trend</th><th class="rating-col">Rating</th><th>To do</th></tr></thead>
+    <tbody>
+      {% for r in rows %}{% set f = r.figures %}
+      <tr>
+        <td><a class="app-cell" href="/apps/{{ r.app.slug }}?days={{ days }}">{{ icon(r.app, details, "m") }}
+          <span class="name"><strong>{{ r.app.name }}</strong><small>{{ store_names[r.app.store] }}</small></span></a></td>
+        {% if f %}
+        <td><span class="big">{{ f.value | num }}</span><small>to {{ f.end | short_date }}</small></td>
+        <td>{{ change_chip(f.change) }}</td>
+        <td class="trend">{% with sp = f.spark, label = periods[days] %}{% include "_spark.html" %}{% endwith %}</td>
+        {% else %}
+        <td colspan="3" class="where wide"><small>{{ "No Google Play report files read yet." if r.app.store == "google_play" else "No App Store Connect data yet." }}</small></td>
+        {% endif %}
+        <td class="rating-col">{% if r.ratings and r.ratings.count %}{{ "%.2f" | format(r.ratings.average) }} <span class="stars">★</span>
+          <small>{{ r.ratings.count | num }}</small>{% else %}<small>none yet</small>{% endif %}</td>
+        <td><a class="chip {{ 'todo' if r.todo else '' }}" href="/apps/{{ r.app.slug }}#actions"
+          title="{{ r.fyi }} worth knowing">{{ r.todo }}</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+<p class="note">Google Play rows count installs by new users and run a few days behind the App Store. Proceeds,
+  keywords, search, countries and daily numbers are on each app's page.</p>
+{% endif %}
 {% endblock %}

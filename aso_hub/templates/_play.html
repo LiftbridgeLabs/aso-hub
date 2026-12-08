@@ -46,6 +46,10 @@
   <p class="note">A dash means Google hasn't reported store visitors for those days yet.</p>
 </section>
 
+{% with c = g.countries, what = "installs", end = g.end,
+   note = "Installs by new users, from Google Play's country report. \"Other\" is Google's own group for places it doesn't name." %}
+{% include "_countries.html" %}{% endwith %}
+
 {% if g.earnings %}
 <section class="panel">
   <div class="panel-head"><h2>Earnings</h2><small>Google Play, after Google's fee</small></div>

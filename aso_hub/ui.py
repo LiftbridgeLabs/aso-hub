@@ -13,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 from . import asobeast, db, keywords, metrics, overlay, settings, status, territories
 
 SOURCE_NAMES = {"asc": "App Store Connect", "asobeast": "AsoBeast", "play": "Google Play"}
+STORE_NAMES = {"app_store": "App Store", "google_play": "Google Play"}
 PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 HERE = Path(__file__).resolve().parent
 
@@ -32,9 +33,10 @@ def _asset(path: str) -> str:
 
 ASSETS = {name: _asset(name) for name in (
     "hub.css", "charts.js", "icon-32.png", "icon-64.png", "icon-180.png",
-    "forms.js")}
+    "forms.js", "menu.js")}
 templates.env.globals["asset"] = ASSETS.__getitem__
 templates.env.globals["version"] = status.VERSION
+templates.env.globals["store_names"] = STORE_NAMES
 
 
 def num(n) -> str:
@@ -103,12 +105,21 @@ def app_details(conn: sqlite3.Connection, apps: list[settings.App]) -> dict[str,
     return out
 
 
+def app_groups(apps: list[settings.App]) -> list[dict]:
+    """The side menu's apps: one entry per app name, in the order listed, with each
+    store listing of that name under it."""
+    groups: dict[str, list[settings.App]] = {}
+    for a in apps:
+        groups.setdefault(a.name, []).append(a)
+    return [{"name": name, "apps": listings} for name, listings in groups.items()]
+
+
 def page(request: Request, name: str, cfg: settings.Settings, conn: sqlite3.Connection, code: int = 200,
          **context):
     """A signed-in page, with the app links and each source's freshness around it."""
     todo = sum(1 for a in all_actions(conn, cfg) if a["kind"] == "do")
     return templates.TemplateResponse(request, name, {
-        "apps": cfg.apps, "sources": freshness(conn), "periods": metrics.PERIODS,
+        "apps": cfg.apps, "app_groups": app_groups(cfg.apps), "sources": freshness(conn), "periods": metrics.PERIODS,
         "details": app_details(conn, cfg.apps), "todo_count": todo, "path": request.url.path,
         "saved": request.query_params.get("saved", ""), **context}, status_code=code)
 

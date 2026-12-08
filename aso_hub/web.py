@@ -1,4 +1,5 @@
 """The hub's pages. The numbers are what the last pull saved; Settings changes how it runs."""
+import datetime as dt
 import os
 import sqlite3
 import threading
@@ -105,7 +106,8 @@ def play_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7)
         "empty": False, "end": end, "store_end": store_end, "sales_end": sales_end, "rows": rows,
         "installs_period": installs, "installs_change": installs - metrics.sum_range(get["user_installs"], *before),
         "installs_us_period": metrics.sum_range(installs_us, first, end),
-        "installs_day": get["user_installs"].get(end, 0), "installs_us_day": installs_us.get(end, 0),
+        "countries": metrics.top_countries(play_reports.by_country(conn, app_cfg, "user_installs", first, end)),
+        "installs_day": get["user_installs"].get(end, 0),
         "uninstalls_period": metrics.sum_range(get["user_uninstalls"], first, end),
         "active_devices": get["active_devices"].get(end),
         "visitors_period": visitors, "acquisitions_period": acquisitions,
@@ -189,9 +191,9 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
         # Set when the period reaches back before the analytics the hub has saved.
         "analytics_since": analytics_since if analytics_window and analytics_since > analytics_window[0] else None,
         "downloads_day": downloads.get(sales_day, 0),
-        "downloads_us_day": downloads_us.get(sales_day, 0),
         "downloads_period": downloads_period,
         "downloads_change": downloads_period - metrics.sum_range(downloads, *before),
+        "countries": metrics.top_countries(metrics.downloads_by_country(conn, apple_id, *sales_window)),
         "proceeds_day": proceeds.get(analytics_day, 0) if analytics_day else None,
         "proceeds_period": metrics.sum_range(proceeds, *analytics_window) if analytics_window else None,
         "deletions_day": deletions_day,
@@ -213,27 +215,45 @@ def _period(days: int) -> int:
     return days if days in metrics.PERIODS else 7
 
 
+def _reply_at(cfg: settings.Settings) -> float:
+    return cfg.rules.get("new_review", {}).get("reply_at_or_below", asobeast.REPLY_AT_OR_BELOW)
+
+
+def overview_row(conn: sqlite3.Connection, cfg: settings.Settings, a: settings.App, days: int) -> dict:
+    """One app's line on the overview: downloads (installs on Google Play) over the period,
+    the change, the trend, the rating and the open actions."""
+    store, gp = store_numbers(conn, a, days), play_numbers(conn, a, days)
+    if store and not store["empty"]:
+        figures = {"value": store["downloads_period"], "change": store["downloads_change"],
+                   "end": store["sales_day"], "spark": charts.sparkline(store["rows"], "downloads"),
+                   "proceeds": store["proceeds_period"]}
+    elif gp and not gp["empty"]:
+        figures = {"value": gp["installs_period"], "change": gp["installs_change"], "end": gp["end"],
+                   "spark": charts.sparkline(gp["rows"], "installs"), "proceeds": None}
+    else:
+        figures = None
+    open_items = all_actions(conn, cfg, a.slug)
+    return {"app": a, "figures": figures, "ratings": keywords.ratings(conn, a),
+            "todo": sum(1 for x in open_items if x["kind"] == "do"),
+            "fyi": sum(1 for x in open_items if x["kind"] == "fyi")}
+
+
 @app.get("/", response_class=HTMLResponse)
 def overview(request: Request, days: int = 7):
     cfg, conn = conn_and_config()
     days = _period(days)
     with closing(conn):
-        cards = []
-        for a in cfg.apps:
-            open_items = all_actions(conn, cfg, a.slug)
-            market = a.markets[0]
-            store = store_numbers(conn, a, days)
-            gp = play_numbers(conn, a, days)
-            spark = (charts.sparkline(store["rows"], "downloads") if store and not store["empty"]
-                     else charts.sparkline(gp["rows"], "installs") if gp and not gp["empty"] else None)
-            cards.append({"app": a, "store": store, "play": gp, "ratings": keywords.ratings(conn, a), "spark": spark,
-                          "crashes": play_issues(conn, a) if a.store == "google_play" else None,
-                          "market": market,
-                          "moves": [m for m in asobeast.moves(conn, a, cfg.keywords, market) if m["change"]][:4],
-                          "ranked": asobeast.has_rankings(conn, a, market),
-                          "todo": sum(1 for x in open_items if x["kind"] == "do"),
-                          "fyi": sum(1 for x in open_items if x["kind"] == "fyi")})
-        return page(request, "overview.html", cfg, conn, cards=cards, days=days)
+        rows = [overview_row(conn, cfg, a, days) for a in cfg.apps]
+        shown = [r["figures"] for r in rows if r["figures"]]
+        proceeds = [f["proceeds"] for f in shown if f["proceeds"] is not None]
+        reviews = keywords.all_reviews(conn, cfg.apps, _reply_at(cfg))["reviews"]
+        since = (dt.date.today() - dt.timedelta(days=days - 1)).isoformat()
+        totals = {"downloads": sum(f["value"] for f in shown), "change": sum(f["change"] for f in shown),
+                  "proceeds": sum(proceeds) if proceeds else None,
+                  "todo": sum(r["todo"] for r in rows), "fyi": sum(r["fyi"] for r in rows),
+                  "reviews": sum(1 for r in reviews if (r.get("reviewedAt") or "")[:10] >= since),
+                  "waiting": sum(1 for r in reviews if r["wants_reply"])}
+        return page(request, "overview.html", cfg, conn, rows=rows, totals=totals if shown else None, days=days)
 
 
 @app.get("/apps/{slug}", response_class=HTMLResponse)
@@ -257,9 +277,7 @@ def app_page(request: Request, slug: str, days: int = 7, show_all: bool = Query(
         crashes = play_issues(conn, app_cfg) if app_cfg.store == "google_play" else None
         return page(request, "app.html", cfg, conn, app=app_cfg, store=store, play=gp, charts=trend, crashes=crashes,
                      actions=all_actions(conn, cfg, slug), days=days, tables=tables, show_all=show_all,
-                     ratings=keywords.ratings(
-                         conn, app_cfg,
-                         reply_at=cfg.rules.get("new_review", {}).get("reply_at_or_below", asobeast.REPLY_AT_OR_BELOW)),
+                     ratings=keywords.ratings(conn, app_cfg, reply_at=_reply_at(cfg)),
                      reply_where=rules.REPLY_WHERE,
                      asobeast_web=cfg.asobeast_web_url)
 
@@ -276,7 +294,7 @@ def actions_page(request: Request):
 def reviews_page(request: Request, needs_reply: bool = False):
     cfg, conn = conn_and_config()
     with closing(conn):
-        reply_at = cfg.rules.get("new_review", {}).get("reply_at_or_below", asobeast.REPLY_AT_OR_BELOW)
+        reply_at = _reply_at(cfg)
         found = keywords.all_reviews(conn, cfg.apps, reply_at)
         waiting = [r for r in found["reviews"] if r["wants_reply"]]
         rated = [(a, keywords.ratings(conn, a)) for a in cfg.apps]

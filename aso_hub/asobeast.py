@@ -235,12 +235,6 @@ def position_label(position: int | None, depth: int | None) -> str:
     return f"not in top {depth}" if depth else "not checked yet"
 
 
-def has_rankings(conn: sqlite3.Connection, app: App, country: str) -> bool:
-    """Whether any keyword positions have been read for this app in one market."""
-    series, _ = db.latest_snapshot(conn, "rankings", app.slug)
-    return any(s["country"] == country and s["points"] for s in (series or {}).get("series", []))
-
-
 def moves(conn: sqlite3.Connection, app: App, prefs: dict, country: str, days: int = 7) -> list[dict]:
     """How each shown keyword's position changed over the last `days` checked days
     in one market, biggest moves first. `change` > 0 means it moved up."""

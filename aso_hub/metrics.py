@@ -70,6 +70,34 @@ def downloads(conn: sqlite3.Connection, apple_id: str, territory: str | None = N
     return {d: max(sales.get(d, 0), analytics.get(d, 0)) for d in sorted(set(sales) | set(analytics))}
 
 
+def downloads_by_country(conn: sqlite3.Connection, apple_id: str, first: str, last: str) -> list[tuple[str, float]]:
+    """First-time downloads per country from `first` to `last`, most first. Like downloads():
+    each day and country takes the larger of the sales report and the analytics count."""
+    per_day: dict[tuple[str, str], float] = {}
+    # Both names are fixed here, never from a request.
+    for table, metric in (("sales_rows", "first_time_units"), ("asc_current", "first_time_downloads")):
+        rows = conn.execute(f"SELECT date, territory, SUM(value) AS v FROM {table} "  # noqa: S608
+                            "WHERE app_id = ? AND metric = ? AND date BETWEEN ? AND ? GROUP BY date, territory",
+                            (apple_id, metric, first, last))
+        for r in rows:
+            key = (r["date"], r["territory"].upper())
+            per_day[key] = max(per_day.get(key, 0), r["v"] or 0)
+    totals: dict[str, float] = {}
+    for (_, country), value in per_day.items():
+        totals[country] = totals.get(country, 0) + value
+    return sorted(((c, v) for c, v in totals.items() if v), key=lambda cv: (-cv[1], cv[0]))
+
+
+def top_countries(found: list[tuple[str, float]], shown: int = 10) -> dict:
+    """The first `shown` countries with each one's share, and the rest as one row."""
+    total = sum(v for _, v in found)
+    rest = found[shown:]
+    return {"total": total, "count": len(found),
+            "rows": [{"code": c, "value": v, "share": v / total} for c, v in found[:shown]],
+            "rest": {"count": len(rest), "value": sum(v for _, v in rest),
+                     "share": sum(v for _, v in rest) / total} if rest else None}
+
+
 def latest_sales_day(conn: sqlite3.Connection) -> str | None:
     """The newest day Apple has published a sales report for."""
     row = conn.execute("SELECT MAX(date) AS d FROM sales_days WHERE found = 1").fetchone()

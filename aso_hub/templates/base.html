@@ -10,25 +10,74 @@
   <link rel="icon" type="image/png" sizes="64x64" href="{{ asset('icon-64.png') }}">
   <link rel="apple-touch-icon" href="{{ asset('icon-180.png') }}">
   <link rel="stylesheet" href="{{ asset('hub.css') }}">
+  <script src="{{ asset('menu.js') }}" defer></script>
 </head>
-<body>
-  <header class="top">
-    <div class="wrap">
-      <div class="brandbar">
-        <a class="brand" href="/"{% if path == "/" %} aria-current="page"{% endif %}><span class="mark" aria-hidden="true"></span>ASO Hub</a>
-        <a class="gear" href="/settings" title="Settings" aria-label="Settings"{% if path.startswith("/settings") %} aria-current="page"{% endif %}>
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M10.1 4.9 L10.4 2.1 L13.6 2.1 L13.9 4.9 L15.7 5.6 L17.9 3.9 L20.1 6.1 L18.4 8.3 L19.1 10.1 L21.9 10.4 L21.9 13.6 L19.1 13.9 L18.4 15.7 L20.1 17.9 L17.9 20.1 L15.7 18.4 L13.9 19.1 L13.6 21.9 L10.4 21.9 L10.1 19.1 L8.3 18.4 L6.1 20.1 L3.9 17.9 L5.6 15.7 L4.9 13.9 L2.1 13.6 L2.1 10.4 L4.9 10.1 L5.6 8.3 L3.9 6.1 L6.1 3.9 L8.3 5.6Z"/></svg>
-        </a>
-      </div>
-      <nav aria-label="Apps">
-        {% for a in apps %}
-        <a href="/apps/{{ a.slug }}"{% if path == "/apps/" ~ a.slug %} aria-current="page"{% endif %}>{{ icon(a, details, "s") }}{{ a.label }}</a>
-        {% endfor %}
-        <a href="/reviews"{% if path == "/reviews" %} aria-current="page"{% endif %}>Reviews</a>
-        <a href="/actions"{% if path == "/actions" %} aria-current="page"{% endif %}>Actions{% if todo_count %} <span class="count" aria-label="{{ todo_count }} to do">{{ todo_count }}</span>{% endif %}</a>
-      </nav>
-    </div>
+<body class="shell">
+  {# On narrow screens the side menu hides behind this bar's menu button. #}
+  <header class="mobile-bar">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>ASO Hub</a>
+    <button type="button" class="quiet menu-button" data-menu aria-controls="side" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      Menu{% if todo_count %} <span class="count" aria-label="{{ todo_count }} to do">{{ todo_count }}</span>{% endif %}</button>
   </header>
+  <div class="scrim" data-menu-close></div>
+
+  <aside class="side" id="side">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>ASO Hub</a>
+    <nav class="side-nav" aria-label="Hub">
+      <a href="/"{% if path == "/" %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+        Overview</a>
+      <a href="/actions"{% if path == "/actions" %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/></svg>
+        Actions{% if todo_count %} <span class="count" aria-label="{{ todo_count }} to do">{{ todo_count }}</span>{% endif %}</a>
+      <a href="/reviews"{% if path == "/reviews" %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8Z"/></svg>
+        Reviews</a>
+    </nav>
+
+    {% if app_groups %}
+    <p class="side-label" id="apps-label">Apps</p>
+    <nav class="side-apps" aria-labelledby="apps-label">
+      {% for g in app_groups %}
+      {% if g.apps | length == 1 %}{% set a = g.apps[0] %}
+      <a href="/apps/{{ a.slug }}"{% if path == "/apps/" ~ a.slug %} aria-current="page"{% endif %}>{{ icon(a, details, "s") }}<span class="name">{{ g.name }}</span><small>{{ store_names[a.store] }}</small></a>
+      {% else %}
+      <div class="group">
+        <p>{{ icon(g.apps[0], details, "s") }}<span class="name">{{ g.name }}</span></p>
+        {% for a in g.apps %}
+        <a href="/apps/{{ a.slug }}"{% if path == "/apps/" ~ a.slug %} aria-current="page"{% endif %}>{{ store_names[a.store] }}</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% endfor %}
+    </nav>
+    {% endif %}
+
+    <div class="side-foot">
+      <nav class="side-nav" aria-label="Hub settings">
+        <a href="/settings"{% if path.startswith("/settings") %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M10.1 4.9 L10.4 2.1 L13.6 2.1 L13.9 4.9 L15.7 5.6 L17.9 3.9 L20.1 6.1 L18.4 8.3 L19.1 10.1 L21.9 10.4 L21.9 13.6 L19.1 13.9 L18.4 15.7 L20.1 17.9 L17.9 20.1 L15.7 18.4 L13.9 19.1 L13.6 21.9 L10.4 21.9 L10.1 19.1 L8.3 18.4 L6.1 20.1 L3.9 17.9 L5.6 15.7 L4.9 13.9 L2.1 13.6 L2.1 10.4 L4.9 10.1 L5.6 8.3 L3.9 6.1 L6.1 3.9 L8.3 5.6Z"/></svg>
+          Settings</a>
+      </nav>
+      <div class="fresh" aria-label="Last updated">
+        <b>Updated</b>
+        {% for s in sources %}
+        <span class="{{ 'ok' if s.ok else 'bad' }}">{{ s.name }}:
+          {% if s.last_ok_at %}{{ s.last_ok_at | short_date }}{% else %}not read yet{% endif %}</span>
+        {% endfor %}
+      </div>
+      <div class="about">
+        <a class="version" href="/settings">Version {{ version }}</a>
+        <nav aria-label="About ASO Hub">
+          {% for label, address in [("GitHub", ""), ("Report an issue", "/issues"), ("Documentation", "#readme")] %}
+          <a href="https://github.com/LiftbridgeLabs/aso-hub{{ address }}" target="_blank" rel="noopener noreferrer">{{ label }}</a>
+          {% endfor %}
+        </nav>
+      </div>
+    </div>
+  </aside>
+
   <main>
     {% for s in sources if not s.ok %}
     <p class="banner">
@@ -40,22 +89,5 @@
     {% endfor %}
     {% block content %}{% endblock %}
   </main>
-  <footer class="bar">
-    <div class="wrap">
-      <div class="about"><span class="mark" aria-hidden="true"></span><strong>ASO Hub</strong>
-        <a class="version" href="/settings">Version {{ version }}</a></div>
-      <div class="fresh" aria-label="Last updated"><b>Updated</b>
-        {% for s in sources %}
-        <span class="{{ 'ok' if s.ok else 'bad' }}">{{ s.name }}:
-          {% if s.last_ok_at %}{{ s.last_ok_at | short_date }}{% else %}not read yet{% endif %}</span>
-        {% endfor %}
-      </div>
-      <nav aria-label="About ASO Hub">
-        {% for label, address in [("GitHub", ""), ("Report an issue", "/issues"), ("Documentation", "#readme")] %}
-        <a href="https://github.com/LiftbridgeLabs/aso-hub{{ address }}" target="_blank" rel="noopener noreferrer">{{ label }}</a>
-        {% endfor %}
-      </nav>
-    </div>
-  </footer>
 </body>
 </html>

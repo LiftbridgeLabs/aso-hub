@@ -147,20 +147,23 @@ mounts and their variables to it. Keep `./data` until you've checked the new one
 Every page takes a time range: 7 days, 30 days, 3 months or 12 months
 (`?days=7|30|90|365`), compared with the range before it.
 
-The top bar shows each app with its store icon (from AsoBeast) and the open
-to-do count; light and dark follow the device setting. Style and script links
+A side menu lists the hub's pages (with the open to-do count) and each app once,
+with its store icon (from AsoBeast) and its App Store and Google Play pages under
+it. On a phone it opens from the Menu button. Light and dark follow the device
+setting. Style and script links
 carry a fingerprint of their contents, so a deploy never leaves a browser on an
 old stylesheet.
 
-- **Overview**: per app, downloads for the range with a trend line, the
-  latest day's downloads (and the US share), proceeds, the rating, crashes for
-  Android, the biggest keyword moves of
-  the week in the app's first market, and open to-dos and FYIs.
+- **Overview**: totals across all apps (downloads, App Store proceeds, to-dos,
+  new reviews), then one row per app: downloads for the range (installs by new
+  users on Google Play), the change, a trend line, the rating and its to-dos.
+  Everything else is on the app's own page.
 - **App page**: funnel (impressions → page views → downloads), downloads,
   proceeds, deletions, charts of downloads, impressions, page views and
   proceeds over the range (one measure per chart, hover or tab to a column for
-  its value), and a table by day (up to 30 days), week (3 months) or
-  month (12 months). Then actions, ratings and recent reviews, and per market a
+  its value), a table by day (up to 30 days), week (3 months) or
+  month (12 months), and downloads by country (the top 10 and the rest, with
+  each one's share). Then actions, ratings and recent reviews, and per market a
   keyword table (position, 7-day move, popularity, difficulty, competitors
   ahead, where it is in the listing) and the listing text with character counts.
 - **Reviews**: every app's rating, then all their reviews in one list, newest
@@ -180,21 +183,22 @@ old stylesheet.
   (nothing to do about it directly, like low downloads).
 
 
-A bar at the bottom shows the version, when each source was last read and links
-to this project. A failed pull shows a banner with the reason.
+The bottom of the side menu shows when each source was last read, the version
+and links to this project. A failed pull shows a banner with the reason.
 
 ## Where the numbers come from
 
 | Number | Source | Notes |
 |---|---|---|
 | First-time downloads | Sales and Trends daily report **and** the App Downloads analytics report | The larger of the two each day, as ASO Atlas does: each misses some on some days. Sales units are product types 1, 1F, 1T, F1 and the 1E variants; updates and in-app purchases are left out. |
+| Downloads by country | The same two reports, per country | For each day and country, the larger of the two, so the countries can add up to a little more than the app's total. |
 | Impressions, page views | App Store Discovery and Engagement report | Pages show total counts (what App Store Connect and ASO Atlas show). The page-view spike rule uses unique devices, so one person reloading the page isn't a spike. |
 | Seen in App Store search | App Store Discovery and Engagement report, `Source Type` | The impressions Apple counted as coming from search on people's devices. No search terms or positions. Days saved before the hub counted them show a dash once Apple no longer offers their files. |
 | Keyword positions | AsoBeast | For Apple apps these come from Apple's public search, which can differ from what the App Store app shows. |
 | Deletions | App Store Installation and Deletion report | Can end a day earlier than the impressions report. |
 | Proceeds | App Store Purchases report, `Proceeds in USD` | Apple's own dollar figure. ASO Atlas differs by a few cents on some days ($2.83 vs $2.78), probably its own currency rates. |
 | Conversion | downloads ÷ impressions | Same as App Store Connect and ASO Atlas. |
-| Android installs, uninstalls, devices | Play report files, `stats/installs/..._overview.csv` (and `_country.csv` for US) | "Installs" is Daily User Installs (new people, not devices). About 4 days behind. UTF-16 files. |
+| Android installs, uninstalls, devices | Play report files, `stats/installs/..._overview.csv` (and `_country.csv` for the countries) | "Installs" is Daily User Installs (new people, not devices). About 4 days behind. UTF-16 files. |
 | Android store listing visitors, installed | `stats/store_performance/..._country.csv` | Visitors and "acquisitions" (visitors who installed), summed over countries; Google lumps small numbers into "Other", so a small app has no country or search-term split yet. About 6 days behind. |
 | Android in-app purchases | `sales/salesreport_YYYYMM.zip` | Orders counted per day ("Charged"); refunds counted separately. In the buyer's currency, so the hub counts them rather than converting. |
 | Android earnings | `earnings/earnings_YYYYMM_*.zip` | Monthly, in US dollars after Google's fee, published early the next month. |

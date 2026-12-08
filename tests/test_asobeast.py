@@ -255,17 +255,6 @@ def test_play_review_without_a_title_or_rating(cfg):
     assert "Google Play isn't showing a star rating yet." in text
 
 
-def test_overview_says_when_no_keyword_moved(cfg):
-    page = TestClient(web.app)
-    assert "No moves in the keywords" not in page.get("/").text  # nothing read yet: no section
-
-    conn = db.connect(cfg.database_path)
-    save(conn, "rankings", "lumen-ios", {"series": [series("k1", "offline audiobook", [8] * 10)]})
-    conn.close()
-    home = page.get("/").text
-    assert "Keyword moves, US public search, 7 days" in home and "No moves in the keywords shown here." in home
-
-
 @pytest.mark.parametrize("extra, state", [
     ({"repliedAt": None}, "open"),
     ({"repliedAt": "2026-10-27T10:00:00Z"}, "replied"),                        # a Google Play reply

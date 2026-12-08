@@ -14,6 +14,11 @@ def page(cfg):
     return TestClient(web.app)
 
 
+def words(html: str) -> str:
+    """A page's text without its tags, one space between words."""
+    return " ".join(re.sub(r"<[^>]+>", " ", html).split())
+
+
 def test_pages_render_with_no_data(page):
     for path in ("/", "/apps/lumen-ios", "/apps/lumen-android", "/apps/kettle-ios", "/apps/tandem-ios",
                  "/apps/atlas-ios", "/actions"):
@@ -39,11 +44,11 @@ def test_numbers_and_actions_show(cfg, page):
     rules.evaluate(cfg, conn)
     conn.close()
 
-    home = page.get("/").text
-    assert "Downloads Oct 27" in home
-    assert "1 worth knowing" in home  # low downloads is an FYI, not a to-do
-    assert "0 to do" in home
+    home = words(page.get("/").text)
+    assert "Lumen App Store 21 to Oct 27" in home
+    assert "To do 0 1 worth knowing" in home  # low downloads is an FYI, not a to-do
     app_page = page.get("/apps/lumen-ios").text
+    assert "United States 14 66.7%" in words(app_page) and "United Kingdom 7 33.3%" in words(app_page)
     assert "Funnel, 7 days to Oct 26" in app_page
     assert "Worth knowing" in app_page
     assert "US downloads are low" in app_page
@@ -115,10 +120,9 @@ def test_search_impressions_show_and_older_days_are_dashes(cfg, page):
         ("2026-10-26", "US", "iPhone", "search_impressions"): (123, 100)})
     conn.close()
 
-    home = page.get("/").text
-    assert "Seen in App Store search" in home and ">123<" in home and "Oct 26 to Oct 26" in home
     app_page = page.get("/apps/lumen-ios").text
-    assert "from Oct 26 on" in app_page and "<th>Seen in search</th>" in app_page
+    assert "Seen in App Store search 123 from Oct 26 on" in words(app_page)
+    assert "<th>Seen in search</th>" in app_page
 
 
 def test_a_search_part_total_has_no_holes(cfg):
@@ -133,3 +137,57 @@ def test_a_search_part_total_has_no_holes(cfg):
     funnel = web.store_numbers(conn, cfg.app("lumen-ios"))["funnel"]
     conn.close()
     assert (funnel["search"], funnel["search_since"], funnel["search_share"]) == (6, "2026-10-23", None)
+
+
+def test_downloads_by_country_take_the_higher_count_each_day(cfg):
+    conn = db.connect(cfg.database_path)
+    add_sales_day(conn, "2026-10-26", {(LUMEN, "US", "iPhone", "first_time_units"): 5,
+                                       (LUMEN, "DE", "iPhone", "first_time_units"): 1})
+    add_sales_day(conn, "2026-10-27", {(LUMEN, "US", "iPhone", "first_time_units"): 2})
+    # The analytics count more in Germany on Oct 26 and fewer in the US: each day and country takes the higher.
+    add_analytics(conn, LUMEN, metrics.INSTALLS, "2026-10-27", {
+        ("2026-10-26", "US", "iPhone", "first_time_downloads"): (3, 3),
+        ("2026-10-26", "DE", "iPhone", "first_time_downloads"): (4, 4)})
+    found = metrics.downloads_by_country(conn, LUMEN, "2026-10-26", "2026-10-27")
+    assert found == [("US", 7), ("DE", 4)]
+    assert metrics.downloads_by_country(conn, LUMEN, "2026-10-27", "2026-10-27") == [("US", 2)]
+    conn.close()
+
+
+def test_top_countries_keep_ten_and_group_the_rest():
+    codes = ["US", "GB", "DE", "CA", "AU", "FR", "NL", "IN", "JP", "BR", "SE", "MX"]
+    found = [(c, 12 - i) for i, c in enumerate(codes)]
+    top = metrics.top_countries(found)
+    assert [r["code"] for r in top["rows"]] == ["US", "GB", "DE", "CA", "AU", "FR", "NL", "IN", "JP", "BR"]
+    assert top["count"] == 12 and top["rest"] == {"count": 2, "value": 3, "share": 3 / 78}
+    assert metrics.top_countries(found[:3])["rest"] is None
+
+
+def test_overview_adds_up_the_apps(cfg, page):
+    conn = db.connect(cfg.database_path)
+    for d in metrics.days_back("2026-10-27", 14):
+        add_sales_day(conn, d, {(LUMEN, "US", "iPhone", "first_time_units"): 2,
+                                ("1000000002", "US", "iPhone", "first_time_units"): 1})
+    add_sales_day(conn, "2026-10-27", {(LUMEN, "CA", "iPhone", "first_time_units"): 4})
+    conn.close()
+    home = words(page.get("/").text)
+    # Lumen 7 × 2 + 4 = 18 and Kettle 7 × 1 = 7; the week before had 14 + 7 = 21.
+    assert "Downloads, 7 days 25 ▲ +4 vs the 7 days before" in home
+    assert "Lumen App Store 18 to Oct 27 ▲ +4" in home and "Kettle App Store 7 to Oct 27 0" in home
+    assert "Beacon Google Play No Google Play report files read yet." in home
+
+
+def test_side_menu_lists_each_app_once_with_its_stores(cfg, page):
+    text = page.get("/apps/lumen-android").text
+    menu = text[text.index('<nav class="side-apps"'):text.index("</nav>", text.index('<nav class="side-apps"'))]
+    assert words(menu).startswith("L Lumen App Store Google Play K Kettle App Store")
+    assert menu.count("Lumen") == 1
+    assert '<a href="/apps/lumen-android" aria-current="page">Google Play</a>' in menu
+
+
+def test_country_names_from_two_and_three_letter_codes():
+    from aso_hub import territories
+    assert territories.name("SK") == territories.name("SVK") == "Slovakia"
+    assert territories.name("gb") == "United Kingdom"
+    assert territories.name("PR") == "Puerto Rico"   # Google Play only
+    assert territories.name("Other") == "Other"      # Google's group for the rest

@@ -227,6 +227,15 @@ def daily(conn: sqlite3.Connection, app: App, metric: str, territory: str | None
     return {r["date"]: r["v"] or 0 for r in conn.execute(sql, params)}
 
 
+def by_country(conn: sqlite3.Connection, app: App, metric: str, first: str, last: str) -> list[tuple[str, float]]:
+    """One metric per country (Google's "Other" included) from `first` to `last`, most first."""
+    rows = conn.execute("SELECT territory, SUM(value) AS v FROM play_rows WHERE package = ? AND metric = ? "
+                        "AND territory != '' AND date BETWEEN ? AND ? GROUP BY territory",
+                        (app.google_package, metric, first, last))
+    found = [(r["territory"], r["v"]) for r in rows if r["v"]]
+    return sorted(found, key=lambda cv: (-cv[1], cv[0]))
+
+
 def latest_day(conn: sqlite3.Connection, app: App, metric: str) -> str | None:
     row = conn.execute("SELECT MAX(date) AS d FROM play_rows WHERE package = ? AND metric = ?",
                        (app.google_package, metric)).fetchone()

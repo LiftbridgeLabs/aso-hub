@@ -32,6 +32,17 @@ KEYWORDS = {
 }
 
 
+# Where downloads come from: a big home market and a long tail.
+COUNTRIES = {"US": 52, "GB": 10, "DE": 8, "CA": 7, "AU": 5, "FR": 4, "NL": 3, "IN": 3, "JP": 2, "BR": 2, "SE": 1.5,
+             "ES": 1.2, "IT": 1, "MX": .8, "PL": .6, "NZ": .5, "IE": .4, "ZA": .3}
+
+
+def spread(total: int) -> dict[str, int]:
+    """Split a day's downloads across COUNTRIES, at random but in proportion."""
+    picks = rng.choices(list(COUNTRIES), weights=list(COUNTRIES.values()), k=total)
+    return {c: picks.count(c) for c in set(picks)}
+
+
 def day_str(back: int) -> str:
     return (TODAY - dt.timedelta(days=back)).isoformat()
 
@@ -51,11 +62,10 @@ def seed_numbers(conn, cfg) -> None:
         for d in range(DAYS, 0, -1):
             day = day_str(d)
             downloads = round(wobble(daily, d))
-            us = round(downloads * .6)
             with conn:
                 conn.executemany("INSERT INTO sales_rows VALUES (?, ?, ?, ?, ?, ?)",
-                                 [(day, app.apple_id, "US", "iPhone", "first_time_units", us),
-                                  (day, app.apple_id, "GB", "iPhone", "first_time_units", downloads - us)])
+                                 [(day, app.apple_id, c, "iPhone", "first_time_units", n)
+                                  for c, n in spread(downloads).items()])
                 conn.execute("INSERT OR REPLACE INTO sales_days VALUES (?, ?, 1)", (day, db.now()))
             impressions = round(downloads * wobble(imp_per, d))
             views = round(downloads * wobble(pv_per, d))
@@ -71,8 +81,33 @@ def seed_numbers(conn, cfg) -> None:
                              ("App Store Purchases Standard", buys)):
             if rows:
                 asc.save_instance(conn, app.apple_id, report, day_str(0), f"demo-{app.slug}-{report}", rows)
+    seed_play(conn, cfg)
     for source in ("asc", "asobeast", "play"):
         db.finish_run(conn, db.start_run(conn, source), True, "demo data")
+
+
+def seed_play(conn, cfg) -> None:
+    """Google Play's report files, as the hub saves them: whole-app installs, installs by
+    country, and store visitors. Google runs a few days behind, so these end 3 days ago."""
+    for app in cfg.apps:
+        if app.store != "google_play":
+            continue
+        rows = []
+        for d in range(DAYS, 2, -1):
+            day = day_str(d)
+            month = day[:7].replace("-", "")
+            installs = round(wobble(5, d))
+            visitors = round(installs * wobble(4, d))
+            rows += [(f"demo/installs_{month}_overview.csv", day, "", "user_installs", installs),
+                     (f"demo/installs_{month}_overview.csv", day, "", "user_uninstalls", round(installs * .3)),
+                     (f"demo/installs_{month}_overview.csv", day, "", "active_devices", 400 + 3 * (DAYS - d))]
+            rows += [(f"demo/installs_{month}_country.csv", day, c, "user_installs", n)
+                     for c, n in spread(installs).items()]
+            rows += [(f"demo/store_performance_{month}_country.csv", day, "US", "visitors", visitors),
+                     (f"demo/store_performance_{month}_country.csv", day, "US", "acquisitions", installs)]
+        with conn:
+            conn.executemany("INSERT INTO play_rows VALUES (?, ?, ?, ?, ?, ?)",
+                             [(f, app.google_package, day, t, m, v) for f, day, t, m, v in rows])
 
 
 def seed_keywords(conn, cfg) -> None:

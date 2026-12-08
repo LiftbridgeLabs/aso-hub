@@ -126,7 +126,10 @@ def test_android_page_shows_play_numbers(cfg):
     text = " ".join(page.get("/apps/lumen-android").text.split())
     assert "7 days to Oct 26" in text and "Store listing visitors" in text and "Devices with Lumen" in text
     assert "$3.31" in text and "Sep 2026" in text
-    assert "Installs, 7 days to Oct 26" in page.get("/").text
+    assert "Installs by country" in text and "United States 1 50.0%" in " ".join(
+        re.sub(r"<[^>]+>", " ", page.get("/apps/lumen-android").text).split())
+    home = " ".join(re.sub(r"<[^>]+>", " ", page.get("/").text).split())
+    assert "Lumen Google Play 2 to Oct 26" in home
 
 
 def test_a_new_app_rereads_the_account_wide_files(cfg, conn):
