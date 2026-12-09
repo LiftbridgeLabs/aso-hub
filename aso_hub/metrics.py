@@ -88,6 +88,56 @@ def downloads_by_country(conn: sqlite3.Connection, apple_id: str, first: str, la
     return sorted(((c, v) for c, v in totals.items() if v), key=lambda cv: (-cv[1], cv[0]))
 
 
+DOWNLOADS = "App Downloads Standard"
+REFERRERS = "App Downloads Detailed"
+# Where first-time downloads started, in the order the page lists them (asc.SOURCES names the metrics).
+SOURCE_LABELS = {"from_search": "App Store search", "from_browse": "Browsing the App Store",
+                 "from_app": "Links in other apps", "from_web": "Links on websites", "from_other": "Apple doesn't say"}
+
+
+def download_sources(conn: sqlite3.Connection, apple_id: str, first: str, last: str) -> dict | None:
+    """First-time downloads from `first` to `last` split by where they started, from Apple's
+    download report. Days saved before the hub split them leave a gap: the split then starts
+    after the last such day (`since`). None when there's nothing to split."""
+    whole = db.daily_totals(conn, apple_id, "first_time_downloads")
+    parts = {m: db.daily_totals(conn, apple_id, m) for m in SOURCE_LABELS}
+    split = {d for values in parts.values() for d in values}
+    gaps = [d for d, v in whole.items() if first <= d <= last and v and d not in split]
+    start = shift(max(gaps), 1) if gaps else first
+    if start > last:
+        return None
+    rows = [(m, sum_range(parts[m], start, last)) for m in SOURCE_LABELS]
+    total = sum(v for _, v in rows)
+    if not total:
+        return None
+    return {"total": total, "since": start if gaps else None,
+            "rows": [{"key": m, "label": SOURCE_LABELS[m], "value": v, "share": v / total}
+                     for m, v in rows if v or m != "from_other"]}
+
+
+def referrers(conn: sqlite3.Connection, apple_id: str, first: str, last: str) -> list[dict]:
+    """The apps, websites and campaign links Apple names for first-time downloads from `first`
+    to `last`, most first. Apple names one only on days enough downloads share it."""
+    names = {r["bundle_id"]: r["name"] for r in conn.execute("SELECT bundle_id, name FROM app_names")}
+    found = []
+    for r in conn.execute("SELECT metric, SUM(value) AS v, MIN(date) AS first, MAX(date) AS last "
+                          "FROM asc_current WHERE app_id = ? AND report = ? AND date BETWEEN ? AND ? "
+                          "GROUP BY metric", (apple_id, REFERRERS, first, last)):
+        if not r["v"]:
+            continue
+        kind, _, rest = r["metric"].partition(":")
+        if kind == "via":
+            source, _, info = rest.partition(":")
+            what = {"from_app": "App", "from_web": "Website"}.get(source, SOURCE_LABELS.get(source, source))
+            name = names.get(info) if source == "from_app" else None
+            found.append({"name": name or info, "detail": info if name else None, "what": what,
+                          "value": r["v"], "first": r["first"], "last": r["last"]})
+        elif kind == "campaign":
+            found.append({"name": rest, "detail": None, "what": "Campaign link", "value": r["v"],
+                          "first": r["first"], "last": r["last"]})
+    return sorted(found, key=lambda f: (-f["value"], f["name"].lower()))
+
+
 def top_countries(found: list[tuple[str, float]], shown: int = 10) -> dict:
     """The first `shown` countries with each one's share, and the rest as one row."""
     total = sum(v for _, v in found)

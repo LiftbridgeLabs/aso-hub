@@ -134,6 +134,14 @@ CREATE TABLE IF NOT EXISTS amazon_rows (
     PRIMARY KEY (asin, date, marketplace, device, metric)
 );
 
+-- Names of the apps that sent downloads (Apple's detailed download report gives only
+-- their bundle id). name is NULL when the store doesn't list the app.
+CREATE TABLE IF NOT EXISTS app_names (
+    bundle_id TEXT PRIMARY KEY,
+    name TEXT,
+    checked_at TEXT NOT NULL
+);
+
 -- Each Amazon file read, for Settings to list.
 CREATE TABLE IF NOT EXISTS amazon_files (
     id INTEGER PRIMARY KEY,

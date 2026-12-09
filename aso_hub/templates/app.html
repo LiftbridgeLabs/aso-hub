@@ -20,6 +20,7 @@
 </div>
 <nav class="jump" aria-label="On this page">
   {% if numbers %}<a href="#numbers">Numbers</a>{% endif %}
+  {% if s and not s.empty and s.sources %}<a href="#sources">Sources</a>{% endif %}
   {% if (s and not s.empty and s.countries.rows) or (play and not play.empty and play.countries.rows) %}<a href="#countries">Countries</a>{% endif %}
   {% if amazon and not amazon.empty and amazon.stores.rows %}<a href="#countries">Amazon stores</a>{% endif %}
   {% if crashes is not none %}<a href="#crashes">Crashes</a>{% endif %}
@@ -91,6 +92,8 @@
     <p class="note">A dash means Apple hasn't published those analytics yet (they run 1 to 2 days behind the sales
       report), or they're from before the hub started saving them.</p>
   </section>
+
+  {% include "_sources.html" %}
 
   {% with c = s.countries, what = "downloads", end = s.sales_day,
      note = "First-time downloads. For each day and country the hub takes the higher of Apple's sales report and analytics counts, so the countries can add up to a little more than the total above." %}

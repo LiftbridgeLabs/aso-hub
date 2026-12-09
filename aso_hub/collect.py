@@ -49,6 +49,8 @@ def _pull_asc(settings: Settings, conn: sqlite3.Connection) -> str:
                 failed.append(f"{app.label} reviews: {e}")
             except httpx.HTTPError as e:
                 failed.append(f"{app.label} reviews: couldn't reach Apple ({type(e).__name__})")
+    # Names for the apps that sent downloads; a lookup that fails is tried again next time.
+    asc.name_referrers(conn, client)
     if failed:
         # Raised after the loop, so one app's problem doesn't stop the apps after it.
         raise asc.AscError("; ".join(failed))

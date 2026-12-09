@@ -18,6 +18,10 @@ DOWNLOADS_HEADER = ["Date", "App Name", "App Apple Identifier", "Download Type",
                     "Platform Version", "Source Type", "Page Type", "Pre-Order", "Territory", "Counts"]
 DISCOVERY_HEADER = ["Date", "App Name", "App Apple Identifier", "Event", "Page Type", "Source Type",
                     "Engagement Type", "Device", "Platform Version", "Territory", "Counts", "Unique Counts"]
+# Apple's detailed download report (checked against real files Dec 9, 2026).
+REFERRERS_HEADER = ["Date", "App Name", "App Apple Identifier", "Download Type", "App Version", "Device",
+                    "Platform Version", "Source Type", "Source Info", "Campaign", "Page Type", "Page Title",
+                    "Pre-Order", "Territory", "Counts"]
 INSTALLS_HEADER = ["Date", "App Name", "App Apple Identifier", "Event", "Download Type", "App Version", "Device",
                    "Platform Version", "Source Type", "Page Type", "App Download Date", "Territory", "Counts",
                    "Unique Devices"]
@@ -30,6 +34,13 @@ SALES_HEADER = ["Provider", "Provider Country", "SKU", "Developer", "Title", "Ve
                 "Currency of Proceeds", "Apple Identifier", "Customer Price", "Promo Code", "Parent Identifier",
                 "Subscription", "Period", "Category", "CMB", "Device", "Supported Platforms", "Proceeds Reason",
                 "Preserved Pricing", "Client", "Order Type", "Contingent App Name"]
+
+
+def referrer_row(date, kind, source, info, count, campaign="", territory="US"):
+    row = dict.fromkeys(REFERRERS_HEADER, "")
+    row |= {"Date": date, "Download Type": kind, "Device": "iPhone", "Source Type": source, "Source Info": info,
+            "Campaign": campaign, "Territory": territory, "Counts": count}
+    return [row[h] for h in REFERRERS_HEADER]
 
 
 def download_row(date, kind, territory, count, device="iPhone"):

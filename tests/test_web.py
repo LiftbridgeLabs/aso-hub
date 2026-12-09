@@ -205,3 +205,56 @@ def test_overview_counts_reviews_before_any_store_numbers(cfg, page):
     home = words(page.get("/").text)
     assert "Downloads, 7 days – no store numbers yet" in home
     assert "New reviews, 7 days 1 1 waiting for a reply" in home
+
+
+def test_download_sources_start_after_days_saved_before_the_split(cfg):
+    conn = db.connect(cfg.database_path)
+    add_sales_day(conn, "2026-10-22", {(LUMEN, "US", "iPhone", "first_time_units"): 1})
+    # Oct 20 was saved before the hub split downloads by source; Oct 21 and 22 after.
+    for day, split in (("2026-10-20", {}), ("2026-10-21", {"from_search": 2, "from_app": 1}),
+                       ("2026-10-22", {"from_app": 4})):
+        rows = {(day, "US", "iPhone", "first_time_downloads"): (sum(split.values()) or 5, None)}
+        rows |= {(day, "US", "iPhone", m): (v, None) for m, v in split.items()}
+        add_analytics(conn, LUMEN, metrics.DOWNLOADS, day, rows)
+    sources = web.store_numbers(conn, cfg.app("lumen-ios"))["sources"]
+    assert metrics.download_sources(conn, LUMEN, "2026-10-16", "2026-10-20") is None  # nothing split yet
+    conn.close()
+    assert (sources["total"], sources["since"]) == (7, "2026-10-21")
+    assert [(r["label"], r["value"]) for r in sources["rows"]] == [
+        ("App Store search", 2), ("Browsing the App Store", 0), ("Links in other apps", 5), ("Links on websites", 0)]
+
+
+def test_app_page_shows_where_downloads_came_from(cfg, page):
+    conn = db.connect(cfg.database_path)
+    add_sales_day(conn, "2026-12-07", {(LUMEN, "US", "iPhone", "first_time_units"): 1})
+    for day, app_count in (("2026-12-06", 9), ("2026-12-07", 6)):
+        add_analytics(conn, LUMEN, metrics.DOWNLOADS, day, {
+            (day, "US", "iPhone", "first_time_downloads"): (app_count + 3, None),
+            (day, "US", "iPhone", "from_app"): (app_count, None), (day, "US", "iPhone", "from_search"): (3, None)})
+    add_analytics(conn, LUMEN, metrics.REFERRERS, "2026-12-08", {
+        ("2026-12-06", "US", "iPhone", "via:from_app:net.example.deals"): (5, None),
+        ("2026-12-07", "US", "iPhone", "via:from_app:net.example.deals"): (4, None),
+        ("2026-12-07", "US", "iPhone", "via:from_app:com.example.unlisted"): (2, None),
+        ("2026-12-07", "US", "iPhone", "via:from_web:<b>blog.example.com</b>"): (2, None),
+        ("2026-12-06", "US", "iPhone", "campaign:launch"): (3, None)})
+    conn.execute("INSERT INTO app_names VALUES ('net.example.deals', 'Deals Daily', '2026-12-08')")
+    conn.commit()
+    conn.close()
+
+    html = page.get("/apps/lumen-ios").text
+    text = words(html)
+    assert '<a href="#sources">Sources</a>' in html
+    assert "Links in other apps 15 71.4%" in text and "App Store search 6 28.6%" in text
+    assert "Deals Daily net.example.deals App 9 Dec 6 to Dec 7" in text
+    assert "launch Campaign link 3 Dec 6" in text
+    assert "com.example.unlisted App 2 Dec 7" in text  # no store name: the id itself
+    assert "<td>&lt;b&gt;blog.example.com&lt;/b&gt;</td><td>Website</td>" in html  # Apple's text is never markup
+    assert "Apple doesn't say" not in text  # an empty "other" row is left out
+
+
+def test_no_sources_section_without_split_downloads(cfg, page):
+    conn = db.connect(cfg.database_path)
+    add_sales_day(conn, "2026-12-07", {(LUMEN, "US", "iPhone", "first_time_units"): 4})
+    conn.close()
+    html = page.get("/apps/lumen-ios").text
+    assert "Where downloads came from" not in html and "#sources" not in html

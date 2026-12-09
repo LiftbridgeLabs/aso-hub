@@ -53,20 +53,50 @@ def wobble(base: float, d: int) -> float:
     return max(0, base * week * growth * rng.uniform(.7, 1.3))
 
 
+# Where first-time downloads start, and one made-up burst from a deals app (days back -> downloads).
+SOURCE_MIX = {"from_search": 55, "from_browse": 20, "from_app": 14, "from_web": 9, "from_other": 2}
+BURST = {"lumen-ios": {6: 38, 5: 22}}
+source_rng = random.Random(11)  # noqa: S311 (its own, so the other made-up numbers stay as they were)
+
+
+def seed_sources(day: str, by_country: dict[str, int], extra: int, dl: dict, refs: dict) -> None:
+    """One day of the download report: per country, split by source, plus what Apple names."""
+    web = 0
+    for c, n in (by_country | {"US": by_country.get("US", 0)}).items():
+        burst = extra if c == "US" else 0
+        dl[(day, c, "iPhone", "first_time_downloads")] = (n + burst, None)
+        picks = source_rng.choices(list(SOURCE_MIX), weights=list(SOURCE_MIX.values()), k=n)
+        for m in SOURCE_MIX:
+            if picks.count(m) or (burst and m == "from_app"):
+                dl[(day, c, "iPhone", m)] = (picks.count(m) + (burst if m == "from_app" else 0), None)
+        web += picks.count("from_web")
+    if extra:
+        refs[(day, "US", "iPhone", "via:from_app:com.example.dealfinder")] = (round(extra * .7), None)
+    if web >= 2:
+        refs[(day, "US", "iPhone", "via:from_web:blog.example.com")] = (web - 1, None)
+    if day.endswith(("1", "5")):
+        refs[(day, "US", "iPhone", "campaign:newsletter")] = (2, None)
+
+
 def seed_numbers(conn, cfg) -> None:
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO app_names VALUES (?, ?, ?)",
+                     ("com.example.dealfinder", "Deal Finder (example)", db.now()))
     for app in cfg.apps:
         if app.store != "app_store" or app.slug not in SHAPE:
             continue
         daily, imp_per, pv_per, paid = SHAPE[app.slug]
-        disc, inst, buys = {}, {}, {}
+        disc, inst, buys, dl, refs = {}, {}, {}, {}, {}
         for d in range(DAYS, 0, -1):
             day = day_str(d)
             downloads = round(wobble(daily, d))
+            by_country = spread(downloads)
             with conn:
                 conn.executemany("INSERT INTO sales_rows VALUES (?, ?, ?, ?, ?, ?)",
                                  [(day, app.apple_id, c, "iPhone", "first_time_units", n)
-                                  for c, n in spread(downloads).items()])
+                                  for c, n in by_country.items()])
                 conn.execute("INSERT OR REPLACE INTO sales_days VALUES (?, ?, 1)", (day, db.now()))
+            seed_sources(day, by_country, BURST.get(app.slug, {}).get(d, 0), dl, refs)
             impressions = round(downloads * wobble(imp_per, d))
             views = round(downloads * wobble(pv_per, d))
             disc[(day, "US", "iPhone", "impressions")] = (impressions, round(impressions * .8))
@@ -78,7 +108,8 @@ def seed_numbers(conn, cfg) -> None:
                 buys[(day, "US", "iPhone", "proceeds_usd")] = (round(downloads * paid * 3.4, 2), None)
                 buys[(day, "US", "iPhone", "purchases")] = (round(downloads * paid), round(downloads * paid))
         for report, rows in ((metrics.DISCOVERY, disc), (metrics.INSTALLS, inst),
-                             ("App Store Purchases Standard", buys)):
+                             ("App Store Purchases Standard", buys), (metrics.DOWNLOADS, dl),
+                             (metrics.REFERRERS, refs)):
             if rows:
                 asc.save_instance(conn, app.apple_id, report, day_str(0), f"demo-{app.slug}-{report}", rows)
     seed_play(conn, cfg)

@@ -10,12 +10,14 @@ from conftest import (
     DOWNLOADS_HEADER,
     INSTALLS_HEADER,
     PURCHASES_HEADER,
+    REFERRERS_HEADER,
     SALES_HEADER,
     add_analytics,
     discovery_row,
     download_row,
     install_row,
     purchase_row,
+    referrer_row,
     sales_row,
     tsv,
 )
@@ -31,7 +33,8 @@ def test_reads_each_report_kind():
     ]), totals)
     assert totals[("2026-10-27", "US", "iPhone", "first_time_downloads")] == [3.0, None]
     assert totals[("2026-10-27", "US", "iPhone", "redownloads")] == [4.0, None]
-    assert len(totals) == 2
+    assert totals[("2026-10-27", "US", "iPhone", "from_search")] == [3.0, None]  # where the first-time ones began
+    assert len(totals) == 3
 
     totals = asc.add_report("App Store Discovery and Engagement Standard", tsv(DISCOVERY_HEADER, [
         discovery_row("2026-10-27", "Impression", "US", 10, 7),
@@ -89,6 +92,7 @@ EMPTY_FILES = {
     "App Store Discovery and Engagement Standard": DISCOVERY_HEADER,
     "App Store Installation and Deletion Standard": INSTALLS_HEADER,
     "App Store Purchases Standard": PURCHASES_HEADER,
+    "App Downloads Detailed": REFERRERS_HEADER,
 }
 
 
@@ -150,11 +154,11 @@ def client(apple):
 
 def test_pull_reads_new_files_and_rereads_recent_ones(conn, client, apple):
     today = dt.date(2026, 10, 28)
-    assert asc.pull_app(conn, client, "111", today) == 8  # 2 files x 4 reports
+    assert asc.pull_app(conn, client, "111", today) == 10  # 2 files x 5 reports
     assert all(r.method == "GET" for r in apple.calls)  # never creates report requests
     apple.calls.clear()
     # The Oct 1 files are saved and old; only the recent Oct 27 files are read again.
-    assert asc.pull_app(conn, client, "111", today) == 4
+    assert asc.pull_app(conn, client, "111", today) == 5
     assert db.daily_totals(conn, "111", "first_time_downloads") == {"2026-10-01": 1, "2026-10-27": 1}
 
 
@@ -392,3 +396,107 @@ def test_reviews_stop_at_the_page_limit_without_asking_for_more(conn, client, ap
     client._api._transport = httpx.MockTransport(endless)
     found = asc.fetch_reviews(client, "111")
     assert asked == [None, "1"] and len(found["reviews"]) == 2 and found["total"] == 50
+
+
+def test_first_time_downloads_are_split_by_where_they_started():
+    rows = []
+    for source, count in (("App Store search", 5), ("App Store browse", 2), ("App referrer", 7),
+                          ("Web referrer", 1), ("Unavailable", 1), ("Institutional purchase", 1)):
+        row = download_row("2026-12-06", "First-time download", "US", count)
+        row[DOWNLOADS_HEADER.index("Source Type")] = source
+        rows.append(row)
+    redownload = download_row("2026-12-06", "Redownload", "US", 9)
+    redownload[DOWNLOADS_HEADER.index("Source Type")] = "App referrer"
+    totals = asc.add_report(metrics.DOWNLOADS, tsv(DOWNLOADS_HEADER, [*rows, redownload]), asc.new_totals())
+    split = {m: totals[("2026-12-06", "US", "iPhone", m)][0] for m in asc.SOURCE_METRICS}
+    assert split == {"from_search": 5, "from_browse": 2, "from_app": 7, "from_web": 1, "from_other": 2}
+    assert totals[("2026-12-06", "US", "iPhone", "first_time_downloads")][0] == sum(split.values())
+    assert set(metrics.SOURCE_LABELS) == set(asc.SOURCE_METRICS)  # the page lists every source
+
+
+def test_the_detailed_report_names_apps_websites_and_campaigns():
+    totals = asc.add_report(metrics.REFERRERS, tsv(REFERRERS_HEADER, [
+        referrer_row("2026-12-06", "First-time download", "App referrer", "net.example.deals", 14),
+        referrer_row("2026-12-06", "First-time download", "App referrer", "net.example.deals", 8, territory="GB"),
+        referrer_row("2026-12-06", "First-time download", "Web referrer", "blog.example.com", 3, campaign="launch"),
+        referrer_row("2026-12-06", "First-time download", "App Store search", "", 40),  # nothing named
+        referrer_row("2026-12-06", "Auto-update", "App referrer", "com.apple.Safari", 10),  # not a download
+    ]), asc.new_totals())
+    found = {(t, m): v[0] for (_, t, _, m), v in totals.items()}
+    assert found == {("US", "via:from_app:net.example.deals"): 14, ("GB", "via:from_app:net.example.deals"): 8,
+                     ("US", "via:from_web:blog.example.com"): 3, ("US", "campaign:launch"): 3}
+
+
+def test_files_saved_before_the_source_split_are_read_once_more(conn, client, apple):
+    old = "2026-10-01"
+    add_analytics(conn, "111", metrics.DOWNLOADS, old,
+                  {("2026-09-30", "US", "iPhone", "first_time_downloads"): (4, None)})
+    original = apple.__call__
+
+    def download_files(request):
+        parts = request.url.path.split("/")
+        if request.url.host.endswith("amazonaws.com") and REPORT_NAMES[int(parts[2])] == metrics.DOWNLOADS:
+            row = download_row("2026-09-30", "First-time download", "US", 4)
+            row[DOWNLOADS_HEADER.index("Source Type")] = "App referrer"
+            return httpx.Response(200, content=tsv(DOWNLOADS_HEADER, [row]))
+        return original(request)
+
+    client._files._transport = httpx.MockTransport(download_files)
+    today = dt.date(2026, 10, 28)
+    asc.pull_app(conn, client, "111", today)
+    assert db.daily_totals(conn, "111", "from_app")["2026-09-30"] == 4
+    apple.calls.clear()
+    asc.pull_app(conn, client, "111", today)
+    assert not [r for r in apple.calls if r.url.path.endswith(f"_{old}/segments")]  # once is enough
+
+
+def test_an_app_without_the_detailed_report_still_pulls(conn, client, apple):
+    original = apple.__call__
+
+    def no_detailed(request):
+        if request.url.path == "/v1/analyticsReportRequests/ongoing/reports":
+            return httpx.Response(200, json={"data": [
+                {"id": str(i), "attributes": {"name": n}} for i, n in enumerate(REPORT_NAMES)
+                if n != metrics.REFERRERS]})
+        return original(request)
+
+    client._api._transport = httpx.MockTransport(no_detailed)
+    assert asc.pull_app(conn, client, "111", dt.date(2026, 10, 28)) == 8
+
+
+def test_referring_apps_are_named_once(conn, client, monkeypatch):
+    add_analytics(conn, "111", metrics.REFERRERS, "2026-12-08", {
+        ("2026-12-06", "US", "iPhone", "via:from_app:net.example.deals"): (14, None),
+        ("2026-12-06", "US", "iPhone", "via:from_app:com.example.gone"): (3, None),
+        ("2026-12-06", "US", "iPhone", "via:from_app:com.example.flaky"): (2, None),
+        ("2026-12-06", "US", "iPhone", "via:from_app:com.apple.Safari"): (2, None),
+        ("2026-12-06", "US", "iPhone", "via:from_web:blog.example.com"): (5, None)})
+    asked, down = [], {"com.example.flaky"}
+
+    def lookup(request):
+        asked.append(request)
+        assert "authorization" not in request.headers  # the key's token stays with App Store Connect
+        bundle = request.url.params["bundleId"]
+        if bundle in down:
+            return httpx.Response(503)
+        results = [{"trackName": "Deals Daily"}] if bundle == "net.example.deals" else []
+        return httpx.Response(200, json={"resultCount": len(results), "results": results})
+
+    def names():
+        return {r["bundle_id"]: r["name"] for r in conn.execute("SELECT * FROM app_names")}
+
+    client._files._transport = httpx.MockTransport(lookup)
+    # Safari needs no lookup; the first failed lookup ends the round, so the rest wait.
+    assert asc.name_referrers(conn, client) == 1
+    assert names() == {"com.apple.Safari": "Safari"}
+    assert [r.url.params["bundleId"] for r in asked] == ["com.example.flaky"]
+    assert {r.url.host for r in asked} == {"itunes.apple.com"}
+
+    down.clear()
+    monkeypatch.setattr(asc, "LOOKUPS_PER_PULL", 2)
+    assert asc.name_referrers(conn, client) == 2  # at most two lookups a pull
+    assert asc.name_referrers(conn, client) == 1
+    assert names() == {"com.apple.Safari": "Safari", "com.example.flaky": None, "com.example.gone": None,
+                       "net.example.deals": "Deals Daily"}
+    asked.clear()
+    assert asc.name_referrers(conn, client) == 0 and not asked  # each app is looked up once

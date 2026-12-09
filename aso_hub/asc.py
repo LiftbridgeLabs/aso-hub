@@ -18,9 +18,12 @@ import httpx
 import jwt
 
 from . import db
-from .metrics import DISCOVERY
+from .metrics import DISCOVERY, DOWNLOADS, REFERRERS
 
 API = "https://api.appstoreconnect.apple.com"
+LOOKUP = "https://itunes.apple.com/lookup"
+LOOKUP_TIMEOUT = 10  # seconds: a name is nice to have, never worth holding up a pull
+LOOKUPS_PER_PULL = 25
 # Apple revises recent days for a while; re-read files this new on every pull.
 REFRESH_DAYS = 5
 
@@ -34,11 +37,43 @@ class NoReportRequest(AscError):
     still count; only the store page numbers wait until a request exists."""
 
 
+# Where a first-time download started (the Source Type column). Apple's rarer values,
+# such as "Unavailable" or "Institutional purchase", count as other.
+SOURCES = {"App Store search": "from_search", "App Store browse": "from_browse",
+           "App referrer": "from_app", "Web referrer": "from_web"}
+OTHER_SOURCE = "from_other"
+SOURCE_METRICS = (*SOURCES.values(), OTHER_SOURCE)
+
+
+def _source(row: dict) -> str:
+    return SOURCES.get(row["Source Type"].strip(), OTHER_SOURCE)
+
+
 # Each report the hub reads, and how one of its rows turns into
 # (metric, value, unique devices) entries. Rows that map to nothing are skipped.
 def _downloads(row: dict) -> list[tuple[str, float, float | None]]:
     kind = {"First-time download": "first_time_downloads", "Redownload": "redownloads"}.get(row["Download Type"])
-    return [(kind, _num(row["Counts"]), None)] if kind else []
+    if not kind:
+        return []
+    entries = [(kind, _num(row["Counts"]), None)]
+    if kind == "first_time_downloads":
+        entries.append((_source(row), entries[0][1], None))
+    return entries
+
+
+def _referrers(row: dict) -> list[tuple[str, float, float | None]]:
+    """The detailed file names the app or website a first-time download came from, and the
+    campaign on the link, where enough downloads share one (Apple leaves small ones out).
+    Saved as "via:<source>:<app or website>" and "campaign:<name>"."""
+    if row["Download Type"] != "First-time download":
+        return []
+    count, entries = _num(row["Counts"]), []
+    info, campaign = (row.get("Source Info") or "").strip(), (row.get("Campaign") or "").strip()
+    if info:
+        entries.append((f"via:{_source(row)}:{info}", count, None))
+    if campaign:
+        entries.append((f"campaign:{campaign}", count, None))
+    return entries
 
 
 def _discovery(row: dict) -> list[tuple[str, float, float | None]]:
@@ -65,11 +100,18 @@ def _purchases(row: dict) -> list[tuple[str, float, float | None]]:
 
 
 REPORTS: dict[str, Callable[[dict], list[tuple[str, float, float | None]]]] = {
-    "App Downloads Standard": _downloads,
+    DOWNLOADS: _downloads,
     "App Store Discovery and Engagement Standard": _discovery,
     "App Store Installation and Deletion Standard": _installs,
     "App Store Purchases Standard": _purchases,
+    REFERRERS: _referrers,
 }
+# Read when the app's request has it; its absence is no error.
+OPTIONAL_REPORTS = {REFERRERS}
+# Files saved before the hub split a total this way are read once more while Apple still has them:
+# report -> (the total, the metrics that split it).
+SPLITS = {DISCOVERY: ("impressions", ("search_impressions",)),
+          DOWNLOADS: ("first_time_downloads", SOURCE_METRICS)}
 
 
 def _num(text: str) -> float:
@@ -175,6 +217,15 @@ class Client:
             raise AscError(f"Couldn't download an Apple report file ({r.status_code}).")
         return r.content
 
+    def app_name(self, bundle_id: str) -> str | None:
+        """An app's name from Apple's public store lookup (no key, so no token is sent),
+        or None when the store doesn't list it."""
+        r = self._files.get(LOOKUP, params={"bundleId": bundle_id}, timeout=LOOKUP_TIMEOUT)
+        if r.status_code >= 400:
+            raise AscError(f"Apple's app lookup answered {r.status_code}.")
+        found = r.json().get("results") or []
+        return (found[0].get("trackName") or None) if found else None
+
 
 def ongoing_request_id(client: Client, app_id: str) -> str:
     stopped = False
@@ -198,29 +249,34 @@ def pull_app(conn: sqlite3.Connection, client: Client, app_id: str, today: dt.da
     request_id = ongoing_request_id(client, app_id)
     reports = {r["attributes"]["name"]: r["id"]
                for r in client.paged(f"/v1/analyticsReportRequests/{request_id}/reports", {"limit": 200})}
-    missing = [name for name in REPORTS if name not in reports]
+    missing = [name for name in REPORTS if name not in reports and name not in OPTIONAL_REPORTS]
     if missing:
         raise AscError(f"App {app_id} is missing Apple reports: {', '.join(missing)}.")
 
     saved = {(r["report"], r["processing_date"]) for r in conn.execute(
         "SELECT report, processing_date FROM asc_instances WHERE app_id = ?", (app_id,))}
-    # Files read before the hub counted search impressions are read once more, while Apple still has them.
-    unsplit = {r["processing_date"] for r in conn.execute(
-        "SELECT processing_date FROM asc_rows WHERE app_id = ? AND report = ? GROUP BY processing_date "
-        "HAVING SUM(metric = 'impressions') > 0 AND SUM(metric = 'search_impressions') = 0", (app_id, DISCOVERY))}
+    # Files read before the hub split a total (search impressions, download sources) are read once more.
+    unsplit: set[tuple[str, str]] = set()
+    for name, (whole, parts) in SPLITS.items():
+        marks = ", ".join("?" * len(parts))
+        unsplit |= {(name, r["processing_date"]) for r in conn.execute(
+            "SELECT processing_date FROM asc_rows WHERE app_id = ? AND report = ? GROUP BY processing_date "  # noqa: S608
+            f"HAVING SUM(metric = ?) > 0 AND SUM(metric IN ({marks})) = 0", (app_id, name, whole, *parts))}
     read = 0
     for name in REPORTS:
+        if name not in reports:
+            continue  # an optional report this app's request doesn't have
         instances = client.paged(f"/v1/analyticsReports/{reports[name]}/instances",
                                  {"filter[granularity]": "DAILY", "limit": 200})
         for inst in instances:
             day = inst["attributes"]["processingDate"]
-            again = name == DISCOVERY and day in unsplit
+            again = (name, day) in unsplit
             if (name, day) in saved and day < refresh_from and not again:
                 continue
             totals = new_totals()
             for seg in client.paged(f"/v1/analyticsReportInstances/{inst['id']}/segments"):
                 add_report(name, client.download(seg["attributes"]["url"]), totals)
-            if again and not any(metric == "search_impressions" for *_, metric in totals):
+            if again and not any(metric in SPLITS[name][1] for *_, metric in totals):
                 continue  # nothing new in it: keep what's saved
             save_instance(conn, app_id, name, day, inst["id"], totals)
             read += 1
@@ -239,6 +295,35 @@ def save_instance(conn: sqlite3.Connection, app_id: str, report: str, processing
             [(app_id, report, processing_date, d, t, dev, m, v, u) for (d, t, dev, m), (v, u) in totals.items()])
         conn.execute("INSERT OR REPLACE INTO asc_instances VALUES (?, ?, ?, ?, ?)",
                      (app_id, report, processing_date, instance_id, db.now()))
+
+
+# Apple's own apps aren't in its store lookup.
+APPLE_APPS = {"com.apple.Safari": "Safari", "com.apple.mobilesafari": "Safari",
+              "com.apple.MobileSMS": "Messages", "com.apple.mobilemail": "Mail"}
+
+
+def name_referrers(conn: sqlite3.Connection, client: Client) -> int:
+    """Look up the name of each app that sent downloads and hasn't been looked up yet, at most
+    LOOKUPS_PER_PULL a pull. An app the store doesn't list is remembered as unnamed. The first failed
+    lookup ends the round (the lookup is down or busy), and the rest wait for the next pull."""
+    ids = {r["metric"].split(":", 2)[2] for r in conn.execute(
+        "SELECT DISTINCT metric FROM asc_rows WHERE report = ? AND metric LIKE 'via:from_app:%'", (REFERRERS,))}
+    known = {r["bundle_id"] for r in conn.execute("SELECT bundle_id FROM app_names")}
+    named, asked = 0, 0
+    for bundle_id in sorted(ids - known):
+        name = APPLE_APPS.get(bundle_id)
+        if not name:
+            if asked == LOOKUPS_PER_PULL:
+                break
+            asked += 1
+            try:
+                name = client.app_name(bundle_id)
+            except (AscError, httpx.HTTPError, ValueError):
+                break
+        with conn:
+            conn.execute("INSERT OR REPLACE INTO app_names VALUES (?, ?, ?)", (bundle_id, name, db.now()))
+        named += 1
+    return named
 
 
 # Apple's own list of an app's reviews: every country, and the reply posted in App Store

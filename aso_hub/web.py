@@ -139,6 +139,7 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
     analytics_since = metrics.first_analytics_day(conn, apple_id)
     # Apple's deletions report can end a day earlier than the impressions report.
     deletions_day = metrics.latest_analytics_day(conn, apple_id, metrics.INSTALLS)
+    sources_day = metrics.latest_analytics_day(conn, apple_id, metrics.DOWNLOADS)
     if not sales_day:
         return {"empty": True}
 
@@ -149,6 +150,7 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
     before = (metrics.shift(sales_window[0], -days), metrics.shift(sales_window[0], -1))
     analytics_window = window(analytics_day)
     deletions_window = window(deletions_day)
+    sources_window = window(sources_day)
 
     funnel = None
     if analytics_window:
@@ -202,6 +204,9 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
         "downloads_deletions_period": metrics.sum_range(downloads, *deletions_window) if deletions_window else None,
         "funnel": funnel,
         "rows": rows,
+        "sources_day": sources_day,
+        "sources": metrics.download_sources(conn, apple_id, *sources_window) if sources_window else None,
+        "referrers": metrics.referrers(conn, apple_id, *sources_window) if sources_window else [],
     }
 
 

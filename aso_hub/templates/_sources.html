@@ -1,0 +1,45 @@
+{# Where an App Store app's first-time downloads came from over the period, and the apps,
+   websites and campaign links Apple names. Needs: s (store numbers). #}
+{% set src = s.sources %}
+{% if src %}
+<section class="panel" id="sources">
+  <div class="panel-head"><h2>Where downloads came from</h2>
+    <small>{{ periods[days] }} to {{ s.sources_day | short_date }} · {{ src.total | num }} first-time
+      download{{ '' if src.total == 1 else 's' }}{% if src.since %} from {{ src.since | short_date }} on{% endif %}</small></div>
+  <div class="scroll">
+  <table class="countries">
+    <thead><tr><th>Source</th><th>Downloads</th><th class="share">Share</th></tr></thead>
+    <tbody>
+      {% for r in src.rows %}
+      <tr><td>{{ r.label }}</td><td>{{ r.value | num }}</td>
+        <td class="share"><span class="share-cell"><svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="6" rx="3"/><rect width="{{ '%.1f' | format(r.share * 100) }}" height="6" rx="3"/></svg><span class="pct">{{ r.share | pct }}</span></span></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if s.referrers %}
+  <h3>Named by Apple</h3>
+  <div class="scroll">
+  <table class="countries">
+    <thead><tr><th>App, website or campaign</th><th>Kind</th><th>Downloads</th><th>Seen</th></tr></thead>
+    <tbody>
+      {% for r in s.referrers %}
+      <tr><td>{{ r.name }}{% if r.detail %} <small>{{ r.detail }}</small>{% endif %}</td><td>{{ r.what }}</td>
+        <td>{{ r.value | num }}</td>
+        <td>{{ r.first | short_date }}{% if r.last != r.first %} to {{ r.last | short_date }}{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  <p class="note">From Apple's download report, which can count a few less than the downloads total above.
+    Browsing covers the Today, Apps and Games tabs, charts and other store pages; links in other apps include
+    deals apps, chat and social apps, and Safari.
+    {% if s.referrers %}Apple names an app, website or campaign link only on days enough downloads came from it,
+      so the named ones add up to less than the sources above.
+    {%- else %}Apple names the app, website or campaign link a download came from only on days enough downloads
+      came from it; none did in this period.{% endif %}
+    {% if src.since %}Days before {{ src.since | short_date }} were saved before the hub split downloads by source,
+      and Apple no longer has their files.{% endif %}</p>
+</section>
+{% endif %}
