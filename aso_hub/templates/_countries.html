@@ -1,18 +1,21 @@
-{# Downloads (installs on Google Play) per country over the period. Needs: c (top_countries), what, end. #}
+{# Downloads (installs on Google Play and Amazon) per country, or per Amazon store, over the period.
+   Needs: c (top_countries), what, end. Optional: by and by_many ("country", "countries"), note. #}
+{% set by = by | default("country") %}
+{% set by_many = by_many | default("countries") %}
 {% if c and c.rows %}
 <section class="panel" id="countries">
-  <div class="panel-head"><h2>{{ what | capitalize }} by country</h2>
-    <small>{{ periods[days] }} to {{ end | short_date }} · {{ c.count }} {{ "country" if c.count == 1 else "countries" }}</small></div>
+  <div class="panel-head"><h2>{{ what | capitalize }} by {{ by }}</h2>
+    <small>{{ periods[days] }} to {{ end | short_date }} · {{ c.count }} {{ by if c.count == 1 else by_many }}</small></div>
   <div class="scroll">
   <table class="countries">
-    <thead><tr><th>Country</th><th>{{ what | capitalize }}</th><th class="share">Share</th></tr></thead>
+    <thead><tr><th>{{ by | capitalize }}</th><th>{{ what | capitalize }}</th><th class="share">Share</th></tr></thead>
     <tbody>
       {% for r in c.rows %}
       <tr><td>{{ r.code | country }}</td><td>{{ r.value | num }}</td>
         <td class="share"><span class="share-cell"><svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="6" rx="3"/><rect width="{{ '%.1f' | format(r.share * 100) }}" height="6" rx="3"/></svg><span class="pct">{{ r.share | pct }}</span></span></td></tr>
       {% endfor %}
       {% if c.rest %}
-      <tr class="rest"><td>{{ c.rest.count }} other {{ "country" if c.rest.count == 1 else "countries" }}</td><td>{{ c.rest.value | num }}</td>
+      <tr class="rest"><td>{{ c.rest.count }} other {{ by if c.rest.count == 1 else by_many }}</td><td>{{ c.rest.value | num }}</td>
         <td class="share"><span class="share-cell"><svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="6" rx="3"/><rect width="{{ '%.1f' | format(c.rest.share * 100) }}" height="6" rx="3"/></svg><span class="pct">{{ c.rest.share | pct }}</span></span></td></tr>
       {% endif %}
     </tbody>

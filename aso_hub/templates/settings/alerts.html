@@ -47,7 +47,7 @@
 <section class="panel">
   <h2>Weekly crash digest</h2>
   <form method="post" action="/settings/alerts/digest" class="fields-form">
-    {% for n in names %}
+    {% for n in digest_names %}
     <label class="check"><input type="checkbox" name="apps" value="{{ n }}"{% if n in hub.crash_digest.get("apps", []) %} checked{% endif %}> {{ n }}</label>
     {% else %}<p class="empty">No apps yet.</p>{% endfor %}
     <label>Android issues listed per week <input type="number" min="0" max="10" name="top_issues" value="{{ hub.crash_digest.get('top_issues', 3) }}"></label>

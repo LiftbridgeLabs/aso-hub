@@ -4,29 +4,33 @@
 {% block content %}
 {% set s = store %}
 {% set d = details.get(app.slug, {}) %}
+{% set numbers = (s and not s.empty) or (play and not play.empty) or (amazon and not amazon.empty) %}
 <div class="head">
   <div class="title">
     {{ icon(app, details, "l") }}
     <div>
       <h1>{{ app.label }}</h1>
-      <p>{{ "Google Play" if app.store == "google_play" else "App Store" }}
+      <p>{{ store_names[app.store] }}
         {%- if d.version %} · version {{ d.version }}{% endif %}
         {%- if ratings and ratings.count %} · {{ "%.2f" | format(ratings.average) }}★ from {{ ratings.count }}
         rating{{ '' if ratings.count == 1 else 's' }}{% endif %}</p>
     </div>
   </div>
-  {% if (s and not s.empty) or (play and not play.empty) %}{% include "_periods.html" %}{% endif %}
+  {% if numbers %}{% include "_periods.html" %}{% endif %}
 </div>
 <nav class="jump" aria-label="On this page">
-  {% if (s and not s.empty) or (play and not play.empty) %}<a href="#numbers">Numbers</a>{% endif %}
+  {% if numbers %}<a href="#numbers">Numbers</a>{% endif %}
   {% if (s and not s.empty and s.countries.rows) or (play and not play.empty and play.countries.rows) %}<a href="#countries">Countries</a>{% endif %}
+  {% if amazon and not amazon.empty and amazon.stores.rows %}<a href="#countries">Amazon stores</a>{% endif %}
   {% if crashes is not none %}<a href="#crashes">Crashes</a>{% endif %}
   <a href="#actions">Actions</a>
   {% if ratings %}<a href="#reviews">Reviews</a>{% endif %}
   {% for t in tables %}<a href="#keywords-{{ t.country }}">Keywords {{ t.country | upper }}</a>{% endfor %}
 </nav>
 
-{% if s is none %}
+{% if amazon is not none %}
+  {% include "_amazon.html" %}
+{% elif s is none %}
   {% include "_play.html" %}
   {% include "_crashes.html" %}
 {% elif s.empty %}

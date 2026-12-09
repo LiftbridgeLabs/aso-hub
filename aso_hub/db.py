@@ -121,6 +121,31 @@ CREATE TABLE IF NOT EXISTS play_rows (
 );
 CREATE INDEX IF NOT EXISTS play_rows_by_day ON play_rows (package, metric, date);
 
+-- Amazon Appstore report files uploaded in Settings (see amazon.py), by app
+-- (its ASIN), day, Amazon store and device type. Store and device are "ALL" on
+-- Amazon's own total rows. An upload replaces the days it covers.
+CREATE TABLE IF NOT EXISTS amazon_rows (
+    asin TEXT NOT NULL,
+    date TEXT NOT NULL,
+    marketplace TEXT NOT NULL,
+    device TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    value REAL NOT NULL,
+    PRIMARY KEY (asin, date, marketplace, device, metric)
+);
+
+-- Each Amazon file read, for Settings to list.
+CREATE TABLE IF NOT EXISTS amazon_files (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    uploaded_at TEXT NOT NULL,
+    first_date TEXT NOT NULL,
+    last_date TEXT NOT NULL,
+    asins TEXT NOT NULL,
+    rows INTEGER NOT NULL
+);
+
 -- To-dos already posted to Discord, so each one posts once (see notify.py).
 CREATE TABLE IF NOT EXISTS sent_alerts (
     key TEXT PRIMARY KEY,

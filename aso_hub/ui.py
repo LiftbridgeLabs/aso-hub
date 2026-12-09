@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from . import asobeast, db, keywords, metrics, overlay, settings, status, territories
 
 SOURCE_NAMES = {"asc": "App Store Connect", "asobeast": "AsoBeast", "play": "Google Play"}
-STORE_NAMES = {"app_store": "App Store", "google_play": "Google Play"}
+STORE_NAMES = {"app_store": "App Store", "google_play": "Google Play", "amazon": "Amazon Appstore"}
 PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 HERE = Path(__file__).resolve().parent
 
@@ -82,7 +82,7 @@ def all_actions(conn: sqlite3.Connection, cfg: settings.Settings, app_slug: str 
     return sorted(items, key=lambda a: (PRIORITY_ORDER.get(a["priority"], 9), a["first_seen"]))
 
 
-def freshness(conn: sqlite3.Connection) -> list[dict]:
+def freshness(conn: sqlite3.Connection, cfg: settings.Settings | None = None) -> list[dict]:
     runs = db.last_runs(conn)
     out = []
     for source, name in SOURCE_NAMES.items():
@@ -90,6 +90,10 @@ def freshness(conn: sqlite3.Connection) -> list[dict]:
         last = info["last"]
         out.append({"name": name, "ok": bool(last and last["ok"]), "never": last is None,
                     "last_ok_at": info["last_ok_at"], "message": last["message"] if last else ""})
+    if cfg and any(a.store == "amazon" for a in cfg.apps):
+        # Amazon's files are uploaded by hand: there's no pull to fail, so no warning banner.
+        info = runs.get("amazon", {"last_ok_at": None})
+        out.append({"name": "Amazon", "ok": True, "never": False, "last_ok_at": info["last_ok_at"], "message": ""})
     return out
 
 
@@ -119,7 +123,8 @@ def page(request: Request, name: str, cfg: settings.Settings, conn: sqlite3.Conn
     """A signed-in page, with the app links and each source's freshness around it."""
     todo = sum(1 for a in all_actions(conn, cfg) if a["kind"] == "do")
     return templates.TemplateResponse(request, name, {
-        "apps": cfg.apps, "app_groups": app_groups(cfg.apps), "sources": freshness(conn), "periods": metrics.PERIODS,
+        "apps": cfg.apps, "app_groups": app_groups(cfg.apps), "sources": freshness(conn, cfg),
+        "periods": metrics.PERIODS,
         "details": app_details(conn, cfg.apps), "todo_count": todo, "path": request.url.path,
         "saved": request.query_params.get("saved", ""), **context}, status_code=code)
 

@@ -4,7 +4,8 @@ One private page for how your apps are found and doing in the stores:
 downloads, proceeds, impressions, page views, deletions, rankings, competitors,
 keyword coverage, ratings, and one list of what to do next. It reads
 [AsoBeast](https://github.com/AsoBeast/asobeast) (rankings; it does not rebuild
-them), App Store Connect and Google Play, saves everything it reads, and shows
+them), App Store Connect and Google Play, plus Amazon Appstore files you upload,
+saves everything it reads, and shows
 it on a single self-hosted page. It can post new to-dos and a weekly crash
 digest to Discord.
 
@@ -61,8 +62,8 @@ The gear beside the name.
 
 | Page | What you set |
 |---|---|
-| Connections | Apple and Google keys, ids, AsoBeast address and token |
-| Apps | Add, rename or hide apps, choose markets |
+| Connections | Apple and Google keys, ids, AsoBeast address and token; Amazon report uploads |
+| Apps | Add, rename or hide apps (Amazon Appstore apps by ASIN), choose markets |
 | Alerts | Discord webhooks, alert rules, the weekly crash digest, hidden keywords |
 | Schedule | When it pulls and sends the digest, in your time zone; run now |
 | Sign-in | Password, two-step sign-in, single sign-on |
@@ -148,15 +149,16 @@ Every page takes a time range: 7 days, 30 days, 3 months or 12 months
 (`?days=7|30|90|365`), compared with the range before it.
 
 A side menu lists the hub's pages (with the open to-do count) and each app once,
-with its store icon (from AsoBeast) and its App Store and Google Play pages under
-it. On a phone it opens from the Menu button. Light and dark follow the device
+with its store icon (from AsoBeast) and its App Store, Google Play and Amazon
+Appstore pages under it. On a phone it opens from the Menu button. Light and dark follow the device
 setting. Style and script links
 carry a fingerprint of their contents, so a deploy never leaves a browser on an
 old stylesheet.
 
 - **Overview**: totals across all apps (downloads, App Store proceeds, to-dos,
   new reviews), then one row per app: downloads for the range (installs by new
-  users on Google Play), the change, a trend line, the rating and its to-dos.
+  users on Google Play, installs on Amazon), the change, a trend line, the rating
+  and its to-dos.
   Everything else is on the app's own page.
 - **App page**: funnel (impressions → page views → downloads), downloads,
   proceeds, deletions, charts of downloads, impressions, page views and
@@ -166,6 +168,8 @@ old stylesheet.
   each one's share). Then actions, ratings and recent reviews, and per market a
   keyword table (position, 7-day move, popularity, difficulty, competitors
   ahead, where it is in the listing) and the listing text with character counts.
+  An Amazon Appstore app's page shows installs, install events, devices with the
+  app, active users, a table by day, week or month, and installs by Amazon store.
 - **Reviews**: every app's rating, then all their reviews in one list, newest
   first. An Apple app's reviews come from App Store Connect: every country, with
   the replies posted there (up to 1,000 per app; the Sales-role key can read
@@ -205,6 +209,8 @@ and links to this project. A failed pull shows a banner with the reason.
 | Android crashes and ANRs | Play Developer Reporting API, `errorIssues:search` | Google computes no daily crash or ANR rate for an app with few users (a small app's comes back empty), so the hub reads the issues themselves. Daily rates lag about 9 days when they do exist. |
 | Android crash and ANR counts by version (weekly digest) | Play Developer Reporting API, `errorCountMetricSet:query` | Report counts per Pacific day and version code. Unlike rates, these come back for small apps. About a day behind; asking past Google's latest day is refused, so the digest stops there and says so. |
 | iOS crashes by version (weekly digest) | App Crashes analytics report | See "Weekly crash digest" for what Apple leaves out. |
+| Amazon installs, install events, devices | Acquisition report, uploaded (Developer Console → Reports → Download Center) | "Installs" is Daily Installs (unique); "devices" is Current User Installs on the latest day. One file a month, about 3 days behind. Per Amazon store (Amazon.com, Amazon.co.uk, ...), not per country. Where the file has Amazon's "ALL" total rows, totals use them; otherwise the stores and device types are added up. |
+| Amazon active users | Engagement report, uploaded the same way | Daily, weekly and monthly active users on the latest day; a week or month row shows the daily average. About 4 days behind. |
 
 **Google Play** is read with a Google Cloud service account that you add as a
 user in Play Console with two account permissions: "View app information and
@@ -212,6 +218,18 @@ download bulk reports (read-only)" and "View financial data". The reports
 bucket (`gs://pubsite_prod_<id>`, shown under Download reports in Play Console)
 holds installs, store visitors, sales and earnings; Google can take a day or
 two to open it to a new account. Enter the bucket name under Settings → Connections.
+
+**Amazon Appstore** has no API for installs or active users (its Reporting API
+covers sales, earnings and subscriptions only), so the hub reads the monthly
+files you download: in the Amazon Developer Console, Reports → Download Center,
+the acquisition report (installs) and the engagement report (active users), as
+.csv or .zip. Add the app under Settings → Apps with store "Amazon Appstore" and
+its ASIN (the code after `/dp/` in its Amazon page address), then upload each
+file under Settings → Connections → Amazon Appstore. Amazon rewrites the current
+month every day; uploading a newer copy replaces the days it covers, so nothing
+is counted twice. A file can hold rows for apps not on the list yet: they're
+kept, and show up once the app is added. Amazon apps stay out of the AsoBeast
+pull, `report-snapshot` and the crash digest. The review export isn't read yet.
 
 Checked against ASO Atlas for one ten-day stretch: downloads, impressions,
 page views and deletions matched every day.

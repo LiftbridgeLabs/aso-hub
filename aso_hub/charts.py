@@ -59,6 +59,7 @@ def column_chart(rows: list[dict], field: str, title: str, days: int, fmt) -> di
 
 PLAY_CHARTS = (("installs", "Installs (new users)"), ("visitors", "Store listing visitors"),
                ("uninstalls", "Uninstalls"), ("purchases", "In-app purchases"))
+AMAZON_CHARTS = (("installs", "Installs"), ("install_events", "Install events"), ("dau", "Daily active users"))
 
 
 def charts(rows: list[dict], days: int, num, money, which=CHARTS) -> list[dict]:

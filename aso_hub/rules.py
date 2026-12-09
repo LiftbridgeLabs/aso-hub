@@ -19,7 +19,8 @@ RATING_OPEN_DAYS = 3
 # A keyword move this big shows next to a low-downloads note as a likely cause.
 CAUSE_PLACES = 10
 REPLY_WHERE = {"app_store": "App Store Connect (Ratings and Reviews)",
-               "google_play": "Play Console (Ratings and reviews)"}
+               "google_play": "Play Console (Ratings and reviews)",
+               "amazon": "the Amazon Developer Console (Reviews)"}
 
 
 @dataclass(frozen=True)

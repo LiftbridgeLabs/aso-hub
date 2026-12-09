@@ -190,7 +190,8 @@ def run(settings: Settings, conn: sqlite3.Connection, today: dt.date | None = No
     week = last_full_week(today or dt.date.today())
     wanted = settings.crash_digest.get("apps", [])
     top = int(settings.crash_digest.get("top_issues", 3))
-    known = {a.name for a in settings.apps}
+    # Amazon's reports have no crashes: only App Store and Google Play listings count here.
+    known = {a.name for a in settings.apps if a.store in ("app_store", "google_play")}
     failures = [f"{n} is picked for the crash digest but isn't one of the apps." for n in wanted
                 if n not in known]
     run_id = db.start_run(conn, "crash_digest")
@@ -210,7 +211,7 @@ def run(settings: Settings, conn: sqlite3.Connection, today: dt.date | None = No
                     raise DigestError(f"no #alerts webhook saved ({path.name})" if path
                                       else "no #alerts webhook saved (add it under Settings → Alerts)")
                 sections = []
-                for app in (a for a in settings.apps if a.name == name):
+                for app in (a for a in settings.apps if a.name == name and a.store != "amazon"):
                     if app.store == "app_store":
                         sections.append(_apple(settings, conn, app, week, asc_client, diag_client))
                     else:

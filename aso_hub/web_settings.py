@@ -15,8 +15,23 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import asc, asobeast, collect, db, diagnostics, discover, forms, notify, overlay, play, scheduler, status
-from .settings import App, Settings
+from . import (
+    amazon,
+    asc,
+    asobeast,
+    collect,
+    db,
+    diagnostics,
+    discover,
+    forms,
+    metrics,
+    notify,
+    overlay,
+    play,
+    scheduler,
+    status,
+)
+from .settings import ID_FIELDS, App, Settings
 from .ui import SOURCE_NAMES, conn_and_config, page, saved
 
 router = APIRouter()
@@ -167,7 +182,32 @@ def test_connection(cfg: Settings, which: str, transport: httpx.BaseTransport | 
 
 def _connections_page(request: Request, cfg, conn, **context):
     return page(request, "settings/connections.html", cfg, conn, state=status.secret_states(cfg),
-                ids=db.get_setting(conn, "ids", {}), hub=cfg, **context)
+                ids=db.get_setting(conn, "ids", {}), hub=cfg, amazon_files=amazon.uploads(conn),
+                amazon_apps={a.amazon_asin: a for a in cfg.apps if a.store == "amazon"}, **context)
+
+
+def _amazon_upload(cfg: Settings, conn: sqlite3.Connection, name: str, raw: bytes) -> str:
+    """Read an Amazon report file and say what it held."""
+    if not raw:
+        raise Refused("Choose a file first.")
+    try:
+        found = amazon.save(conn, name, raw)
+    except amazon.FileError as e:
+        raise Refused(str(e)) from None
+    listed = {a.amazon_asin: a.name for a in cfg.apps if a.store == "amazon"}
+    known = [listed[asin] for asin in found["asins"] if asin in listed]
+    unknown = [asin for asin in found["asins"] if asin not in listed]
+    span = metrics.short_date(found["first"])
+    if found["last"] != found["first"]:
+        span += f" to {metrics.short_date(found['last'])}"
+    run = db.start_run(conn, "amazon")
+    db.finish_run(conn, run, True, f"read the {found['kind']} file ({span})")
+    message = f"Read Amazon's {found['kind']} file, {span}"
+    message += f", for {', '.join(known)}." if known else "."
+    if unknown:
+        message += (f" It also has {', '.join(unknown)}, which isn't on the app list: add it under Apps "
+                    "(Amazon Appstore) and its numbers show up, no new upload needed.")
+    return message
 
 
 # Apps
@@ -187,8 +227,8 @@ def _app_name(text: str) -> str:
 
 def _keep_app(conn: sqlite3.Connection, app: App) -> None:
     mine = [a for a in db.get_setting(conn, "apps", []) if a["slug"] != app.slug]
-    id_key = "apple_id" if app.store == "app_store" else "google_package"
-    mine.append({"slug": app.slug, "name": app.name, "store": app.store, "markets": app.markets, id_key: app.store_id})
+    mine.append({"slug": app.slug, "name": app.name, "store": app.store, "markets": app.markets,
+                 ID_FIELDS[app.store]: app.store_id})
     db.set_setting(conn, "apps", mine)
 
 
@@ -196,8 +236,10 @@ def _change_apps(cfg: Settings, conn: sqlite3.Connection, action: str, form: for
     hidden = db.get_setting(conn, "hidden", [])
     if action == "add":
         store, sid = form.text("store"), form.text("store_id")
+        sid = sid.upper() if store == "amazon" else sid
         if store not in discover.STORE_IDS or not discover.STORE_IDS[store].fullmatch(sid):
-            raise Refused("Enter the App Store number (digits) or the Google Play package, such as com.example.app.")
+            raise Refused("Enter the App Store number (digits), the Google Play package (such as com.example.app) "
+                          "or the Amazon ASIN (10 letters and digits, such as B0ABCD1234).")
         if any(a.store == store and a.store_id == sid for a in cfg.apps):
             raise Refused("That app is already on the list.")
         name = _app_name(form.text("name"))
@@ -207,10 +249,12 @@ def _change_apps(cfg: Settings, conn: sqlite3.Connection, action: str, form: for
         taken = {a["slug"] for a in db.get_setting(conn, "apps", [])}
         while cfg.app(slug) or slug in taken:
             slug, n = f"{base}-{n}-{discover.SUFFIX[store]}", n + 1
-        id_key = "apple_id" if store == "app_store" else "google_package"
         db.set_setting(conn, "hidden", [h for h in hidden if h != sid] or None)
         _keep_app(conn, App(slug=slug, name=name, store=store, markets=_markets(form.text("markets", "us")),
-                            **{id_key: sid}))
+                            **{ID_FIELDS[store]: sid}))
+        if store == "amazon":
+            return (f"{name} added. Its numbers come from the Amazon files you upload under Connections; "
+                    "any already uploaded show now.")
         return f"{name} added. Its numbers arrive with the next pull."
     if action == "show":
         db.set_setting(conn, "hidden", [h for h in hidden if h != form.text("store_id")] or None)
@@ -224,7 +268,7 @@ def _change_apps(cfg: Settings, conn: sqlite3.Connection, action: str, form: for
     if action == "edit":
         _keep_app(conn, App(slug=app.slug, name=_app_name(form.text("name")), store=app.store,
                             markets=_markets(form.text("markets")), apple_id=app.apple_id,
-                            google_package=app.google_package))
+                            google_package=app.google_package, amazon_asin=app.amazon_asin))
         return "Saved."
     if action == "reset":
         db.set_setting(conn, "apps", [a for a in db.get_setting(conn, "apps", []) if a["slug"] != app.slug] or None)
@@ -292,7 +336,9 @@ def _change_alerts(cfg: Settings, conn: sqlite3.Connection, action: str, form: f
 
 def _alerts_page(request: Request, cfg, conn, **context):
     names = list(dict.fromkeys(a.name for a in cfg.apps))
+    crashing = {a.name for a in cfg.apps if a.store in ("app_store", "google_play")}  # Amazon's files have no crashes
     return page(request, "settings/alerts.html", cfg, conn, hub=cfg, rules=cfg.rules, names=names,
+                digest_names=[n for n in names if n in crashing],
                 rule_names=status.RULES, thresholds=status.THRESHOLDS, webhooks=status.webhooks(cfg), **context)
 
 
@@ -399,6 +445,22 @@ def _apply(request: Request, cfg, conn, section: str, action: str, form: forms.F
             raise Refused("A pull or digest is already running. Wait for it to finish.")
         return saved(back, f"Started the {JOBS[action]}.")
     raise Refused("Unknown change.")
+
+
+# Before the route below, which would take this address too.
+@router.post("/settings/connections/amazon", response_class=HTMLResponse)
+async def amazon_upload(request: Request):
+    name, raw = await forms.read_file(request)
+
+    def run():
+        cfg, conn = conn_and_config()
+        with closing(conn):
+            try:
+                return saved("/settings/connections", _amazon_upload(cfg, conn, name, raw))
+            except Refused as e:
+                return _connections_page(request, cfg, conn, code=400, error=str(e))
+
+    return await run_in_threadpool(run)
 
 
 @router.post("/settings/{section}/{action}", response_class=HTMLResponse)

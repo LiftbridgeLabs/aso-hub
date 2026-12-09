@@ -60,5 +60,31 @@
   </form>
   {{ actions("connections", "asobeast-token", state["asobeast-token"], "asobeast") }}
 </section>
+<section class="panel" id="amazon">
+  <div class="panel-head"><h2>Amazon Appstore</h2>{{ chip(amazon_files | length > 0, ("Last upload: " ~ (amazon_files[0].uploaded_at | short_date)) if amazon_files else "Nothing uploaded") }}</div>
+  <p class="note">Amazon has no feed for installs, so the hub reads the files you download. In the Amazon Developer
+    Console: Reports → Download Center, then this month's acquisition report (installs) and, if you want active users,
+    the engagement report. Upload each one here; uploading a newer copy of a month replaces it. Add the app under
+    <a href="/settings/apps">Apps</a> (Amazon Appstore) to see its numbers.</p>
+  <form method="post" action="/settings/connections/amazon" enctype="multipart/form-data" class="fields-form">
+    <label>Report file (.csv or .zip) <input type="file" name="file" accept=".csv,.zip" required></label>
+    <button>Upload</button>
+  </form>
+  {% if amazon_files %}
+  <div class="scroll">
+  <table>
+    <thead><tr><th>File</th><th>Kind</th><th>Days</th><th>Apps</th><th>Uploaded</th></tr></thead>
+    <tbody>
+      {% for f in amazon_files %}
+      <tr><td>{{ f.name }}</td><td>{{ f.kind | capitalize }}</td>
+        <td>{{ f.first_date | short_date }} to {{ f.last_date | short_date }}</td>
+        <td>{% for asin in f.asins.split(",") %}{{ amazon_apps[asin].name if asin in amazon_apps else asin }}{{ ", " if not loop.last }}{% endfor %}</td>
+        <td>{{ f.uploaded_at | short_date }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</section>
 <p class="note">Discord webhooks are under <a href="/settings/alerts">Alerts</a>.</p>
 {% endblock %}

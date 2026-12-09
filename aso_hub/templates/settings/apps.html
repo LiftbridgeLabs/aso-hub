@@ -33,11 +33,13 @@
   <h2>Add an app</h2>
   <form method="post" action="/settings/apps/add" class="fields-form">
     <label>Name <input type="text" name="name" maxlength="60" required></label>
-    <label>Store <select name="store"><option value="app_store">App Store</option><option value="google_play">Google Play</option></select></label>
-    <label>App Store number or Google Play package <input type="text" name="store_id" required spellcheck="false"></label>
+    <label>Store <select name="store"><option value="app_store">App Store</option><option value="google_play">Google Play</option><option value="amazon">Amazon Appstore</option></select></label>
+    <label>App Store number, Google Play package or Amazon ASIN <input type="text" name="store_id" required spellcheck="false"></label>
     <label>Markets <input type="text" name="markets" value="us"></label>
     <button>Add app</button>
   </form>
+  <p class="note">An Amazon Appstore app's ASIN is the code after /dp/ in its Amazon page address, such as B0ABCD1234.
+    Its numbers come from files you upload under <a href="/settings/connections#amazon">Connections</a>.</p>
 </section>
 
 {% if hidden %}

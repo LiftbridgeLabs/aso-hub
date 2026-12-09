@@ -47,6 +47,13 @@ google_package = "com.example.beacon"
 markets = ["us"]   # Example: iOS is TestFlight only, which Apple's
                    # reports don't cover; add it at its App Store launch.
 
+[[apps]]
+slug = "beacon-amazon"
+name = "Beacon"
+store = "amazon"
+amazon_asin = "B0DEMO0001"   # numbers from files uploaded under Settings → Connections
+markets = ["us"]
+
 # Keywords to hide in the keyword tables. AsoBeast re-adds single words from
 # titles, subtitles and keyword fields on every daily check; hiding them here
 # is safer than deleting them there. Single words are hidden unless listed

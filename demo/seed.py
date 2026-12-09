@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from aso_hub import asc, db, metrics, rules, settings  # noqa: E402
+from aso_hub import amazon, asc, db, metrics, rules, settings  # noqa: E402
 
 rng = random.Random(7)  # noqa: S311 (made-up numbers, not security)
 TODAY = dt.date.today()
@@ -82,6 +82,7 @@ def seed_numbers(conn, cfg) -> None:
             if rows:
                 asc.save_instance(conn, app.apple_id, report, day_str(0), f"demo-{app.slug}-{report}", rows)
     seed_play(conn, cfg)
+    seed_amazon(conn, cfg)
     for source in ("asc", "asobeast", "play"):
         db.finish_run(conn, db.start_run(conn, source), True, "demo data")
 
@@ -108,6 +109,41 @@ def seed_play(conn, cfg) -> None:
         with conn:
             conn.executemany("INSERT INTO play_rows VALUES (?, ?, ?, ?, ?, ?)",
                              [(f, app.google_package, day, t, m, v) for f, day, t, m, v in rows])
+
+
+# Amazon stores and their share of a Fire TV app's installs.
+AMAZON_STORES = {"Amazon.com": 70, "Amazon.co.uk": 12, "Amazon.de": 9, "Amazon.ca": 5, "Amazon.co.jp": 2,
+                 "Amazon.fr": 2}
+
+
+def seed_amazon(conn, cfg) -> None:
+    """Amazon's acquisition and engagement files, uploaded through the same reader the
+    Settings page uses: rows per store, plus Amazon's own "ALL" totals. They end 3 and 4
+    days ago, as Amazon's do."""
+    for app in cfg.apps:
+        if app.store != "amazon":
+            continue
+        installs = ["Date,Device Type,Marketplace,App ASIN,App Name,Daily Installs (unique),Daily Install Events,"
+                    "Current User Installs"]
+        active = ["Date,Device Type,Marketplace,App ASIN,App Name,Daily Active Users,Weekly Active Users,"
+                  "Monthly Active Users"]
+        base = 300
+        for d in range(DAYS, 2, -1):
+            day = (TODAY - dt.timedelta(days=d)).strftime("%m-%d-%Y")
+            picks = rng.choices(list(AMAZON_STORES), weights=list(AMAZON_STORES.values()), k=round(wobble(4, d)))
+            counts = {s: picks.count(s) for s in AMAZON_STORES}
+            base += sum(counts.values()) - 1
+            for store, n in counts.items():
+                installs.append(f"{day},Fire TV,{store},{app.amazon_asin},{app.name},{n},{n + (n > 2)},"
+                                f"{round(base * AMAZON_STORES[store] / 100)}")
+            total = sum(counts.values())
+            installs.append(f"{day},ALL,ALL,{app.amazon_asin},{app.name},{total},{total + (total > 2)},{base}")
+            if d > 3:
+                dau = round(base * rng.uniform(.18, .26))
+                active.append(f"{day},ALL,ALL,{app.amazon_asin},{app.name},{dau},{round(dau * 2.6)},{round(base * .7)}")
+        amazon.save(conn, "demo_acquisition.csv", "\n".join(installs).encode())
+        amazon.save(conn, "demo_engagement.csv", "\n".join(active).encode())
+        db.finish_run(conn, db.start_run(conn, "amazon"), True, "demo data")
 
 
 def seed_keywords(conn, cfg) -> None:

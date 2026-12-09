@@ -47,7 +47,8 @@
         <td>{{ change_chip(f.change) }}</td>
         <td class="trend">{% with sp = f.spark, label = periods[days] %}{% include "_spark.html" %}{% endwith %}</td>
         {% else %}
-        <td colspan="3" class="where wide"><small>{{ "No Google Play report files read yet." if r.app.store == "google_play" else "No App Store Connect data yet." }}</small></td>
+        <td colspan="3" class="where wide"><small>{{ {"google_play": "No Google Play report files read yet.",
+          "amazon": "No Amazon installs file uploaded yet."}.get(r.app.store, "No App Store Connect data yet.") }}</small></td>
         {% endif %}
         <td class="rating-col">{% if r.ratings and r.ratings.count %}{{ "%.2f" | format(r.ratings.average) }} <span class="stars">★</span>
           <small>{{ r.ratings.count | num }}</small>{% else %}<small>none yet</small>{% endif %}</td>
@@ -59,7 +60,8 @@
   </table>
   </div>
 </section>
-<p class="note">Google Play rows count installs by new users and run a few days behind the App Store. Proceeds,
-  keywords, search, countries and daily numbers are on each app's page.</p>
+<p class="note">Google Play rows count installs by new users and run a few days behind the App Store{% if rows | selectattr("app.store", "equalto", "amazon") | list %};
+  Amazon rows reach as far as the last file uploaded{% endif %}. Proceeds, keywords, search, countries and daily numbers
+  are on each app's page.</p>
 {% endif %}
 {% endblock %}

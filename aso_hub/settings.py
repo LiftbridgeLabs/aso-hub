@@ -19,16 +19,17 @@ STORED = Path("/saved-in-the-hub")
 class App:
     slug: str
     name: str
-    store: str  # "app_store" or "google_play"
+    store: str  # "app_store", "google_play" or "amazon"
     markets: list[str] = field(default_factory=lambda: ["us"])
     apple_id: str | None = None
     google_package: str | None = None
+    amazon_asin: str | None = None
     auto: bool = False  # picked up from AsoBeast, not listed in config.toml
     saved: bool = False  # listed in the app's Settings
 
     @property
     def store_id(self) -> str | None:
-        return self.apple_id if self.store == "app_store" else self.google_package
+        return getattr(self, ID_FIELDS.get(self.store, "google_package"))
 
     @property
     def label(self) -> str:
@@ -37,7 +38,11 @@ class App:
     @property
     def platform(self) -> str:
         """How Discord posts and pages name the store: Apple covers iPhone, iPad and Apple TV."""
-        return "Android" if self.store == "google_play" else "Apple"
+        return {"google_play": "Android", "amazon": "Amazon"}.get(self.store, "Apple")
+
+
+# Each store's id field: the App Store number, the Google Play package, the Amazon ASIN.
+ID_FIELDS = {"app_store": "apple_id", "google_play": "google_package", "amazon": "amazon_asin"}
 
 
 @dataclass(frozen=True)

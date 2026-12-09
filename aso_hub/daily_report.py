@@ -87,7 +87,8 @@ def snapshot(conn: sqlite3.Connection, cfg: Settings) -> dict:
     end = metrics.latest_sales_day(conn)
     per_app, groups = _visibility(conn, cfg)
     apps = []
-    for app in cfg.apps:
+    # Amazon's numbers arrive a month at a time, by hand, so they stay out of the daily report.
+    for app in (a for a in cfg.apps if a.store != "amazon"):
         if app.store == "app_store":
             downloads, proceeds = _app_store(conn, app, end)
         else:

@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import (
+    amazon,
     asobeast,
     auth,
     charts,
@@ -204,6 +205,42 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
     }
 
 
+def amazon_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7) -> dict | None:
+    """The Amazon files uploaded for one app, over the last `days` ending on the latest day
+    they cover. Active users are a level on each day: a week or month row shows their average."""
+    if app_cfg.store != "amazon":
+        return None
+    asin = app_cfg.amazon_asin
+    end = amazon.latest_day(conn, asin, "installs")
+    engagement_end = amazon.latest_day(conn, asin, "dau")
+    if not end and not engagement_end:
+        return {"empty": True}
+    get = {m: amazon.daily(conn, asin, m) for m in ("installs", "install_events", "current_installs", "dau", "mau")}
+    end = end or engagement_end
+    first = metrics.shift(end, -(days - 1))
+    before = (metrics.shift(first, -days), metrics.shift(first, -1))
+    rows = []
+    for label, a, b in metrics.buckets(end, days):
+        active = [v for d, v in get["dau"].items() if a <= d <= b]
+        has_installs = any(a <= d <= b for d in get["installs"])
+        rows.append({"label": label, "first": a, "last": b,
+                     "installs": metrics.sum_range(get["installs"], a, b) if has_installs else None,
+                     "install_events": metrics.sum_range(get["install_events"], a, b) if has_installs else None,
+                     "dau": sum(active) / len(active) if active else None})
+    installs = metrics.sum_range(get["installs"], first, end)
+    return {
+        "empty": False, "end": end, "engagement_end": engagement_end, "rows": rows,
+        "has_installs": bool(get["installs"]),
+        "installs_period": installs, "installs_change": installs - metrics.sum_range(get["installs"], *before),
+        "install_events_period": metrics.sum_range(get["install_events"], first, end),
+        "current_installs": get["current_installs"].get(end),
+        "dau": get["dau"].get(engagement_end) if engagement_end else None,
+        "mau": get["mau"].get(engagement_end) if engagement_end else None,
+        "stores": metrics.top_countries(amazon.by_store(conn, asin, "installs", first, end)),
+        "uploaded_at": amazon.last_upload(conn, asin),
+    }
+
+
 def play_issues(conn: sqlite3.Connection, app_cfg: settings.App) -> list[dict]:
     """Google Play crash and ANR issues, most recent first."""
     body, _ = db.latest_snapshot(conn, "play_issues", app_cfg.slug)
@@ -222,7 +259,7 @@ def _reply_at(cfg: settings.Settings) -> float:
 def overview_row(conn: sqlite3.Connection, cfg: settings.Settings, a: settings.App, days: int) -> dict:
     """One app's line on the overview: downloads (installs on Google Play) over the period,
     the change, the trend, the rating and the open actions."""
-    store, gp = store_numbers(conn, a, days), play_numbers(conn, a, days)
+    store, gp, az = store_numbers(conn, a, days), play_numbers(conn, a, days), amazon_numbers(conn, a, days)
     if store and not store["empty"]:
         figures = {"value": store["downloads_period"], "change": store["downloads_change"],
                    "end": store["sales_day"], "spark": charts.sparkline(store["rows"], "downloads"),
@@ -230,6 +267,9 @@ def overview_row(conn: sqlite3.Connection, cfg: settings.Settings, a: settings.A
     elif gp and not gp["empty"]:
         figures = {"value": gp["installs_period"], "change": gp["installs_change"], "end": gp["end"],
                    "spark": charts.sparkline(gp["rows"], "installs"), "proceeds": None}
+    elif az and not az["empty"] and az["has_installs"]:
+        figures = {"value": az["installs_period"], "change": az["installs_change"], "end": az["end"],
+                   "spark": charts.sparkline(az["rows"], "installs"), "proceeds": None}
     else:
         figures = None
     open_items = all_actions(conn, cfg, a.slug)
@@ -269,14 +309,18 @@ def app_page(request: Request, slug: str, days: int = 7, show_all: bool = Query(
                               for c in app_cfg.markets) if t is not None]
         store = store_numbers(conn, app_cfg, days)
         gp = play_numbers(conn, app_cfg, days)
+        az = amazon_numbers(conn, app_cfg, days)
         if store and not store["empty"]:
             trend = charts.charts(store["rows"], days, num, money)
         elif gp and not gp["empty"]:
             trend = charts.charts(gp["rows"], days, num, money, charts.PLAY_CHARTS)
+        elif az and not az["empty"]:
+            trend = [c for c in charts.charts(az["rows"], days, num, money, charts.AMAZON_CHARTS) if not c["empty"]]
         else:
             trend = []
         crashes = play_issues(conn, app_cfg) if app_cfg.store == "google_play" else None
-        return page(request, "app.html", cfg, conn, app=app_cfg, store=store, play=gp, charts=trend, crashes=crashes,
+        return page(request, "app.html", cfg, conn, app=app_cfg, store=store, play=gp, amazon=az, charts=trend,
+                    crashes=crashes,
                      actions=all_actions(conn, cfg, slug), days=days, tables=tables, show_all=show_all,
                      ratings=keywords.ratings(conn, app_cfg, reply_at=_reply_at(cfg)),
                      reply_where=rules.REPLY_WHERE,

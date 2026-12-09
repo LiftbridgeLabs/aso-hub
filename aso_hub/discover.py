@@ -12,10 +12,11 @@ from . import db
 from .settings import App, Settings
 
 STORES = {"APP_STORE": "app_store", "GOOGLE_PLAY": "google_play"}
-SUFFIX = {"app_store": "ios", "google_play": "android"}
+SUFFIX = {"app_store": "ios", "google_play": "android", "amazon": "amazon"}
 # Ids go into Apple's and Google's web addresses, so anything oddly shaped is left out.
 STORE_IDS = {"app_store": re.compile(r"\d{6,15}"),
-             "google_play": re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")}
+             "google_play": re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+"),
+             "amazon": re.compile(r"[A-Z0-9]{10}")}
 COUNTRY = re.compile(r"[a-z]{2}")
 
 

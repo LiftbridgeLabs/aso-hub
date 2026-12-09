@@ -1,9 +1,12 @@
 """Reading a submitted form, with the standard library."""
+from email import policy
+from email.parser import BytesParser
 from urllib.parse import parse_qs
 
 from starlette.requests import Request
 
 LIMIT = 100_000  # a key file is a few thousand characters
+FILE_LIMIT = 10_000_000  # an uploaded report: a month of Amazon's rows is far less
 
 
 class TooLarge(Exception):
@@ -27,10 +30,33 @@ class Form(dict):
         return bool(self.get(name))
 
 
-async def read(request: Request) -> Form:
+async def _body(request: Request, limit: int) -> bytes:
     body = b""
     async for chunk in request.stream():
         body += chunk
-        if len(body) > LIMIT:
+        if len(body) > limit:
             raise TooLarge
+    return body
+
+
+async def read(request: Request) -> Form:
+    body = await _body(request, LIMIT)
     return Form(parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True, max_num_fields=500))
+
+
+async def read_file(request: Request, field: str = "file") -> tuple[str, bytes]:
+    """The file chosen in an upload form (multipart/form-data) as (its name, its bytes);
+    ("", b"") when none was chosen. Read with the standard library's MIME parser."""
+    kind = request.headers.get("content-type", "")
+    if not kind.lower().startswith("multipart/form-data") or "\r" in kind or "\n" in kind:
+        return "", b""
+    body = await _body(request, FILE_LIMIT)
+    head = b"Content-Type: " + kind.encode("latin-1") + b"\r\n\r\n"
+    message = BytesParser(policy=policy.HTTP).parsebytes(head + body)
+    if not message.is_multipart():
+        return "", b""
+    for part in message.iter_parts():
+        if part.get_param("name", header="content-disposition") == field:
+            name = (part.get_filename() or "").replace("\\", "/").rsplit("/", 1)[-1]
+            return name, part.get_payload(decode=True) or b""
+    return "", b""

@@ -11,7 +11,7 @@ ignore = []
 
 # Your own entries, one per store listing; they win over what AsoBeast says.
 # apple_id is the number in the App Store link, google_package the Play Store id,
-# markets are two-letter store codes. Remove the # signs to use them.
+# amazon_asin the Amazon Appstore id; markets are two-letter store codes. Remove the # signs to use them.
 #
 # [[apps]]
 # slug = "myapp-ios"          # the page's address: /apps/myapp-ios
@@ -25,6 +25,13 @@ ignore = []
 # name = "My App"
 # store = "google_play"
 # google_package = "com.example.myapp"
+# markets = ["us"]
+#
+# [[apps]]
+# slug = "myapp-amazon"       # numbers from files uploaded under Settings → Connections
+# name = "My App"
+# store = "amazon"
+# amazon_asin = "B0ABCD1234"  # the code after /dp/ in the app's Amazon page address
 # markets = ["us"]
 
 # Keywords to hide in the keyword tables. AsoBeast re-adds single words from

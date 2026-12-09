@@ -44,7 +44,8 @@ def read_apps(client: Client) -> dict[str, dict]:
 
 def match_apps(details: dict[str, dict], apps: list[App]) -> dict[str, str]:
     """Hub app slug -> AsoBeast app id, matched by store and store id."""
-    wanted = {(STORES[a.store], a.store_id): a.slug for a in apps}
+    # AsoBeast tracks App Store and Google Play listings, not Amazon's.
+    wanted = {(STORES[a.store], a.store_id): a.slug for a in apps if a.store in STORES}
     found = {}
     for aid, detail in details.items():
         slug = wanted.get((detail["store"], detail.get("storeAppId")))
@@ -73,7 +74,7 @@ def pull(conn: sqlite3.Connection, settings: Settings, client: Client | None = N
     configured = [a for a in settings.apps if not a.auto]
     discovered = []
     if settings.add_apps:
-        listed = {(STORES[a.store], a.store_id) for a in configured}
+        listed = {(STORES[a.store], a.store_id) for a in configured if a.store in STORES}
         for aid, d in details.items():
             # Apps that won't be added aren't asked about, so they can't fail the pull.
             if ((d["store"], d.get("storeAppId")) not in listed and not d.get("delistedAt")
@@ -120,7 +121,7 @@ def pull(conn: sqlite3.Connection, settings: Settings, client: Client | None = N
     with conn:
         for kind, key, body in snapshots:
             db.save_snapshot(conn, today.isoformat(), kind, key, body)
-    missing = [a.label for a in configured if a.slug not in ids]
+    missing = [a.label for a in configured if a.slug not in ids and a.store in STORES]
     message = f"read {len(ids)} apps"
     if discovered:
         message += f" ({len(discovered)} added from AsoBeast)"
