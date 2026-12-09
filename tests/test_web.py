@@ -106,7 +106,8 @@ def test_picked_range_is_remembered_across_pages(cfg, page):
     assert '<span aria-current="page">12 months</span>' in page.get("/").text
 
 
-@pytest.mark.parametrize("saved_value", ["12", "abc", "-30", ""])
+# '"\\262"' is a quoted "²", which counts as a digit but isn't a number.
+@pytest.mark.parametrize("saved_value", ["12", "abc", "-30", "", '"\\262"'])
 def test_odd_saved_range_falls_back_to_7_days(page, saved_value):
     page.cookies.set(web.PERIOD_COOKIE, saved_value)
     assert '<span aria-current="page">7 days</span>' in page.get("/").text

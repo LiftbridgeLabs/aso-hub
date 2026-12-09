@@ -261,7 +261,7 @@ def _period(request: Request, days: int | None) -> int:
     """The time range asked for, else the last one picked on this browser, else 7 days."""
     if days is None:
         saved_days = request.cookies.get(PERIOD_COOKIE, "")
-        days = int(saved_days) if saved_days.isdigit() else None
+        days = int(saved_days) if saved_days.isascii() and saved_days.isdigit() else None
     return days if days in metrics.PERIODS else 7
 
 
