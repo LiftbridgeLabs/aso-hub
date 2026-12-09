@@ -91,6 +91,27 @@ def test_unknown_range_falls_back_to_7_days(page):
     assert '<span aria-current="page">7 days</span>' in r.text
 
 
+def test_picked_range_is_remembered_across_pages(cfg, page):
+    conn = db.connect(cfg.database_path)
+    add_sales_day(conn, "2026-10-27", {(LUMEN, "US", "iPhone", "first_time_units"): 3})
+    conn.close()
+    assert '<span aria-current="page">30 days</span>' in page.get("/apps/lumen-ios?days=30").text
+    # The side menu and Home link carry no range: they open on the one picked last.
+    assert '<span aria-current="page">30 days</span>' in page.get("/").text
+    assert '<span aria-current="page">30 days</span>' in page.get("/apps/lumen-ios").text
+    assert '<span aria-current="page">12 months</span>' in page.get("/?days=365").text
+    assert '<span aria-current="page">12 months</span>' in page.get("/apps/lumen-ios").text
+    # A range the hub doesn't offer shows 7 days and leaves the saved one alone.
+    assert '<span aria-current="page">7 days</span>' in page.get("/?days=12").text
+    assert '<span aria-current="page">12 months</span>' in page.get("/").text
+
+
+@pytest.mark.parametrize("saved_value", ["12", "abc", "-30", ""])
+def test_odd_saved_range_falls_back_to_7_days(page, saved_value):
+    page.cookies.set(web.PERIOD_COOKIE, saved_value)
+    assert '<span aria-current="page">7 days</span>' in page.get("/").text
+
+
 def test_style_and_script_addresses_change_with_their_contents(cfg):
     page = TestClient(web.app)
     css = re.search(r'href="(/static/hub\.css\?v=[0-9a-f]{10})"', page.get("/").text).group(1)

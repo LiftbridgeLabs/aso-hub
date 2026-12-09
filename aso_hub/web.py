@@ -253,8 +253,23 @@ def play_issues(conn: sqlite3.Connection, app_cfg: settings.App) -> list[dict]:
     return sorted(issues, key=lambda i: i.get("lastErrorReportTime", ""), reverse=True)
 
 
-def _period(days: int) -> int:
+PERIOD_COOKIE = "period"
+PERIOD_SECONDS = 365 * 24 * 3600
+
+
+def _period(request: Request, days: int | None) -> int:
+    """The time range asked for, else the last one picked on this browser, else 7 days."""
+    if days is None:
+        saved_days = request.cookies.get(PERIOD_COOKIE, "")
+        days = int(saved_days) if saved_days.isdigit() else None
     return days if days in metrics.PERIODS else 7
+
+
+def _keep_period(response, request: Request, days: int | None):
+    """Remember a range picked from the page, so the side menu and later visits open on it."""
+    if days in metrics.PERIODS:
+        web_auth.cookie(response, request, PERIOD_COOKIE, str(days), PERIOD_SECONDS)
+    return response
 
 
 def _reply_at(cfg: settings.Settings) -> float:
@@ -284,9 +299,9 @@ def overview_row(conn: sqlite3.Connection, cfg: settings.Settings, a: settings.A
 
 
 @app.get("/", response_class=HTMLResponse)
-def overview(request: Request, days: int = 7):
+def overview(request: Request, days: int | None = None):
     cfg, conn = conn_and_config()
-    days = _period(days)
+    asked, days = days, _period(request, days)
     with closing(conn):
         rows = [overview_row(conn, cfg, a, days) for a in cfg.apps]
         shown = [r["figures"] for r in rows if r["figures"]]
@@ -299,13 +314,14 @@ def overview(request: Request, days: int = 7):
                   "todo": sum(r["todo"] for r in rows), "fyi": sum(r["fyi"] for r in rows),
                   "reviews": sum(1 for r in reviews if (r.get("reviewedAt") or "")[:10] >= since),
                   "waiting": sum(1 for r in reviews if r["wants_reply"])}
-        return page(request, "overview.html", cfg, conn, rows=rows, totals=totals, days=days)
+        return _keep_period(page(request, "overview.html", cfg, conn, rows=rows, totals=totals, days=days),
+                            request, asked)
 
 
 @app.get("/apps/{slug}", response_class=HTMLResponse)
-def app_page(request: Request, slug: str, days: int = 7, show_all: bool = Query(False, alias="all")):
+def app_page(request: Request, slug: str, days: int | None = None, show_all: bool = Query(False, alias="all")):
     cfg, conn = conn_and_config()
-    days = _period(days)
+    asked, days = days, _period(request, days)
     with closing(conn):
         app_cfg = cfg.app(slug)
         if app_cfg is None:
@@ -324,12 +340,13 @@ def app_page(request: Request, slug: str, days: int = 7, show_all: bool = Query(
         else:
             trend = []
         crashes = play_issues(conn, app_cfg) if app_cfg.store == "google_play" else None
-        return page(request, "app.html", cfg, conn, app=app_cfg, store=store, play=gp, amazon=az, charts=trend,
-                    crashes=crashes,
-                     actions=all_actions(conn, cfg, slug), days=days, tables=tables, show_all=show_all,
-                     ratings=keywords.ratings(conn, app_cfg, reply_at=_reply_at(cfg)),
-                     reply_where=rules.REPLY_WHERE,
-                     asobeast_web=cfg.asobeast_web_url)
+        response = page(request, "app.html", cfg, conn, app=app_cfg, store=store, play=gp, amazon=az, charts=trend,
+                        crashes=crashes,
+                        actions=all_actions(conn, cfg, slug), days=days, tables=tables, show_all=show_all,
+                        ratings=keywords.ratings(conn, app_cfg, reply_at=_reply_at(cfg)),
+                        reply_where=rules.REPLY_WHERE,
+                        asobeast_web=cfg.asobeast_web_url)
+        return _keep_period(response, request, asked)
 
 
 @app.get("/actions", response_class=HTMLResponse)

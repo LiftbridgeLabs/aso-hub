@@ -27,7 +27,7 @@ def _secure(request: Request) -> bool:
     return request.url.scheme == "https" or (own.scheme == "https" and own.hostname == request.url.hostname)
 
 
-def _cookie(response, request: Request, name: str, value: str, seconds: int) -> None:
+def cookie(response, request: Request, name: str, value: str, seconds: int) -> None:
     response.set_cookie(name, value, max_age=seconds, httponly=True, samesite="lax", secure=_secure(request), path="/")
 
 
@@ -37,7 +37,7 @@ def _go(path: str) -> RedirectResponse:
 
 def _signed_in_response(request: Request, conn: sqlite3.Connection, to: str = "/") -> RedirectResponse:
     response = _go(to)
-    _cookie(response, request, guard.SESSION_COOKIE, auth.start_session(conn), auth.SESSION_SECONDS)
+    cookie(response, request, guard.SESSION_COOKIE, auth.start_session(conn), auth.SESSION_SECONDS)
     return response
 
 
@@ -103,7 +103,7 @@ async def login_submit(request: Request):
                 return _login_page(request, conn, str(e), 401)
             if auth.two_step_on(conn):
                 response = _go("/login/code")
-                _cookie(response, request, guard.SESSION_COOKIE, auth.start_session(conn, pending=True),
+                cookie(response, request, guard.SESSION_COOKIE, auth.start_session(conn, pending=True),
                         auth.PENDING_SECONDS)
                 return response
             auth.right(_address(request))
@@ -195,7 +195,7 @@ def oidc_start(request: Request, provider_id: int, test: bool = False):
         except oidc.OidcError as e:
             return _login_page(request, conn, str(e), 400)
     response = _go(address)
-    _cookie(response, request, OIDC_COOKIE, state, oidc.STATE_SECONDS)
+    cookie(response, request, OIDC_COOKIE, state, oidc.STATE_SECONDS)
     return response
 
 
@@ -235,7 +235,7 @@ def _change(request: Request, cfg, conn: sqlite3.Connection, action: str, form: 
         auth.set_password(conn, form.secret("password"))  # ends every session, this one too
         response = saved("/settings/sign-in", "Password saved." if had else "Password created.")
         if token:
-            _cookie(response, request, guard.SESSION_COOKIE, auth.start_session(conn), auth.SESSION_SECONDS)
+            cookie(response, request, guard.SESSION_COOKIE, auth.start_session(conn), auth.SESSION_SECONDS)
         return response
     if action == "two-step-start":
         _confirm(conn, form, request)
