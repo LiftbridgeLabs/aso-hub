@@ -32,11 +32,8 @@ CREATE TABLE IF NOT EXISTS asc_rows (
     PRIMARY KEY (app_id, report, processing_date, date, territory, device, metric)
 );
 CREATE INDEX IF NOT EXISTS asc_rows_by_day ON asc_rows (app_id, metric, date);
-
-CREATE VIEW IF NOT EXISTS asc_current AS
-SELECT r.* FROM asc_rows r
-JOIN (SELECT app_id, report, date, MAX(processing_date) AS newest FROM asc_rows GROUP BY app_id, report, date) n
-  ON r.app_id = n.app_id AND r.report = n.report AND r.date = n.date AND r.processing_date = n.newest;
+-- Finds the newest file for one app, report and day directly (asc_current).
+CREATE INDEX IF NOT EXISTS asc_rows_newest ON asc_rows (app_id, report, date, processing_date);
 
 -- Apple's daily Sales and Trends report: first-time and repeat download units
 -- for every app on the account. Its counts are higher than the analytics
@@ -253,6 +250,15 @@ def now() -> str:
     return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
 
+# The rows from the newest file that covers each day. Each row looks up its own app,
+# report and day in asc_rows_newest, so a query for one app reads only that app's rows.
+# (Until 2.8.2 this grouped every app's rows on every query, which slowed the overview.)
+ASC_CURRENT = """CREATE VIEW asc_current AS
+SELECT r.* FROM asc_rows r
+WHERE r.processing_date = (SELECT MAX(x.processing_date) FROM asc_rows x
+                           WHERE x.app_id = r.app_id AND x.report = r.report AND x.date = r.date)"""
+
+
 def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
@@ -261,7 +267,18 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(SCHEMA)
     _add_columns(conn)
+    _replace_view(conn, "asc_current", ASC_CURRENT)
     return conn
+
+
+def _replace_view(conn: sqlite3.Connection, name: str, sql: str) -> None:
+    """A view as written here, replacing an older version of it (CREATE VIEW IF NOT EXISTS
+    would keep the old one). Only touches the database when the view differs."""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?", (name,)).fetchone()
+    if row is None or row["sql"] != sql:
+        with conn:
+            conn.execute(f"DROP VIEW IF EXISTS {name}")  # noqa: S608 (a fixed name from this module)
+            conn.execute(sql)
 
 
 def _add_columns(conn: sqlite3.Connection) -> None:
