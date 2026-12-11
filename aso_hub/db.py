@@ -274,11 +274,25 @@ def connect(path: Path) -> sqlite3.Connection:
 def _replace_view(conn: sqlite3.Connection, name: str, sql: str) -> None:
     """A view as written here, replacing an older version of it (CREATE VIEW IF NOT EXISTS
     would keep the old one). Only touches the database when the view differs."""
-    row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?", (name,)).fetchone()
-    if row is None or row["sql"] != sql:
-        with conn:
+    def stored() -> str | None:
+        row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?", (name,)).fetchone()
+        return row["sql"] if row else None
+
+    if stored() == sql:
+        return
+    # One write transaction: another connection doing the same waits for it, then finds the
+    # view already replaced; readers keep seeing the old view until the new one is in place.
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if stored() != sql:
             conn.execute(f"DROP VIEW IF EXISTS {name}")  # noqa: S608 (a fixed name from this module)
             conn.execute(sql)
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
 
 
 def _add_columns(conn: sqlite3.Connection) -> None:

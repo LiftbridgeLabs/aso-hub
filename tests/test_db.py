@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 
 from aso_hub import db
 
@@ -36,3 +37,31 @@ def test_newest_file_counts_and_an_older_database_gets_the_faster_view(tmp_path)
     conn = db.connect(path)
     assert conn.execute("SELECT sql FROM sqlite_master WHERE name = 'asc_current'").fetchone()["sql"] == db.ASC_CURRENT
     conn.close()
+
+
+def test_a_second_connection_waits_and_finds_the_view_replaced(tmp_path):
+    path = tmp_path / "hub.db"
+    db.connect(path).close()
+    with sqlite3.connect(path) as old:
+        old.execute("DROP VIEW asc_current")
+        old.execute(OLD_VIEW)
+    first = sqlite3.connect(path, isolation_level=None)
+    first.row_factory = sqlite3.Row
+    first.execute("BEGIN IMMEDIATE")   # another connection is replacing it right now
+    first.execute("DROP VIEW asc_current")
+    first.execute(db.ASC_CURRENT)
+    seen = {}
+
+    def open_hub():
+        conn = db.connect(path)
+        seen["sql"] = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'asc_current'").fetchone()["sql"]
+        conn.close()
+
+    waiting = threading.Thread(target=open_hub)
+    waiting.start()
+    waiting.join(0.3)
+    assert waiting.is_alive()          # waits for the write lock instead of failing
+    first.execute("COMMIT")
+    waiting.join(5)
+    assert seen["sql"] == db.ASC_CURRENT
+    first.close()
