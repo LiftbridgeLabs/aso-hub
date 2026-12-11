@@ -308,6 +308,8 @@ def _sorted(rows: list[dict], choice: str) -> list[dict]:
     """The overview's rows in the chosen order. Apps with nothing to sort on go last,
     by name; ties keep name order."""
     rows = sorted(rows, key=SORTS["name"][0])
+    for rank, row in enumerate(rows):
+        row["name_rank"] = rank   # name order, for sorting in the browser
     value, high_first = SORTS[choice.removeprefix("-")]
     if choice.startswith("-"):
         high_first = not high_first
@@ -361,7 +363,8 @@ def overview(request: Request, days: int | None = None, sort: str | None = None)
         response = _keep_period(page(request, "overview.html", cfg, conn, rows=rows, totals=totals, days=days,
                                      sort=order), request, asked)
         if sort == order:
-            web_auth.cookie(response, request, SORT_COOKIE, order, PERIOD_SECONDS)
+            # Not HttpOnly: the page's own script saves the choice when it sorts without a reload.
+            web_auth.cookie(response, request, SORT_COOKIE, order, PERIOD_SECONDS, httponly=False)
         return response
 
 

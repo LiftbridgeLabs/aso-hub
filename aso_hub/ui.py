@@ -33,7 +33,7 @@ def _asset(path: str) -> str:
 
 ASSETS = {name: _asset(name) for name in (
     "hub.css", "charts.js", "icon-32.png", "icon-64.png", "icon-180.png",
-    "forms.js", "menu.js")}
+    "forms.js", "menu.js", "sort.js")}
 templates.env.globals["asset"] = ASSETS.__getitem__
 templates.env.globals["version"] = status.VERSION
 templates.env.globals["store_names"] = STORE_NAMES

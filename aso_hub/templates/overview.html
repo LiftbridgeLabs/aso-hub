@@ -9,7 +9,8 @@
 {%- set on = sort.lstrip("-") == key -%}
 {%- set low_first = (key == "name") != sort.startswith("-") -%}
 <th{% if cls %} class="{{ cls }}"{% endif %}{% if on %} aria-sort="{{ 'ascending' if low_first else 'descending' }}"{% endif %}>
-  <a class="sort{{ ' on' if on }}" href="?sort={{ ('' if sort.startswith('-') else '-') ~ key if on else key }}">
+  <a class="sort{{ ' on' if on }}" data-sort="{{ key }}" data-label="{{ label }}"
+    href="?sort={{ ('' if sort.startswith('-') else '-') ~ key if on else key }}">
   {{- label }}{% if on %} <span aria-hidden="true">{{ '▲' if low_first else '▼' }}</span>{% endif %}</a></th>
 {%- endmacro %}
 {% block content %}
@@ -43,12 +44,14 @@
 
 <section class="panel flush">
   <div class="scroll">
-  <table class="apps">
+  <table class="apps" data-sortable>
     <thead><tr>{{ sort_head("name", "App") }}{{ sort_head("downloads", "Downloads") }}{{ sort_head("change", "Change") }}
       <th class="trend">Trend</th>{{ sort_head("rating", "Rating", "rating-col") }}{{ sort_head("todo", "To do") }}</tr></thead>
     <tbody>
       {% for r in rows %}{% set f = r.figures %}
-      <tr>
+      <tr data-name="{{ r.name_rank }}" data-downloads="{{ f.value if f else '' }}"
+        data-change="{{ f.change if f else '' }}" data-todo="{{ r.todo }}"
+        data-rating="{{ r.ratings.average if r.ratings and r.ratings.count else '' }}">
         <td><a class="app-cell" href="/apps/{{ r.app.slug }}?days={{ days }}">{{ icon(r.app, details, "m") }}
           <span class="name"><strong>{{ r.app.name }}</strong><small>{{ store_names[r.app.store] }}</small></span></a></td>
         {% if f %}
@@ -73,4 +76,5 @@
   Amazon rows reach as far as the last file uploaded{% endif %}. Proceeds, keywords, search, countries and daily numbers
   are on each app's page.</p>
 {% endif %}
+<script src="{{ asset('sort.js') }}" defer></script>
 {% endblock %}

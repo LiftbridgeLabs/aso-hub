@@ -1,4 +1,7 @@
+import json
 import re
+import shutil
+import subprocess
 
 import pytest
 from fastapi.testclient import TestClient
@@ -207,7 +210,7 @@ def test_overview_sorts_by_the_column_picked_and_remembers_it(cfg, page):
     conn.close()
 
     def order(text: str) -> list[str]:
-        table = text[text.index('<table class="apps">'):text.index("</table>")]
+        table = text[text.index('<table class="apps" data-sortable>'):text.index("</table>")]
         return [f"{n} {s}" for n, s in re.findall(r"<strong>([^<]+)</strong><small>([^<]+)</small>", table)]
 
     # Same name: App Store, then Google Play, then Amazon.
@@ -226,6 +229,39 @@ def test_overview_sorts_by_the_column_picked_and_remembers_it(cfg, page):
                                                              "Kettle App Store", "Lumen App Store"]
     assert order(page.get("/?sort=-name").text) == by_name[::-1]
     assert order(page.get("/?sort=nonsense").text) == by_name[::-1]
+    # The page's script updates the choice itself, so this cookie can't be HttpOnly.
+    cookie = page.get("/?sort=todo").headers["set-cookie"]
+    assert cookie.startswith("sort=todo;") and "httponly" not in cookie.lower()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the page's script")
+def test_sorting_in_the_browser_gives_the_hubs_order(cfg, page):
+    conn = db.connect(cfg.database_path)
+    for d in metrics.days_back("2026-10-27", 14):
+        add_sales_day(conn, d, {(LUMEN, "US", "iPhone", "first_time_units"): 2 if d > "2026-10-20" else 1,
+                                ("1000000002", "US", "iPhone", "first_time_units"): 1})
+    conn.close()
+
+    def rows(text: str) -> list[dict]:
+        found = re.findall(r'<tr data-name="(\d+)" data-downloads="([^"]*)"\s+data-change="([^"]*)" '
+                           r'data-todo="([^"]*)"\s+data-rating="([^"]*)">.*?<strong>([^<]+)</strong><small>([^<]+)',
+                           text, re.S)
+        return [dict(zip(("name", "downloads", "change", "todo", "rating", "app", "store"), r, strict=True))
+                for r in found]
+
+    script = (web.HERE / "static" / "sort.js").read_text()
+    shown = rows(page.get("/").text)
+    assert len(shown) == 7
+    for choice in ("name", "-name", "downloads", "-downloads", "change", "-change", "rating", "todo", "-todo"):
+        program = script + f"""
+const rows = {json.dumps(shown)};
+const value = (r, k) => (r[k] === "" ? null : Number(r[k]));
+console.log(JSON.stringify(orderRows(rows, {json.dumps(choice)}, value).map((r) => r.app + " " + r.store)));"""
+        # The program is the hub's own script plus rows from its own test page, never outside input.
+        in_browser = json.loads(subprocess.run([shutil.which("node"), "-e", program],  # noqa: S603
+                                               capture_output=True, text=True, check=True).stdout)
+        from_hub = [f"{r['app']} {r['store']}" for r in rows(page.get(f"/?sort={choice}").text)]
+        assert in_browser == from_hub, choice
 
 
 def test_side_menu_lists_each_app_once_with_its_stores(cfg, page):

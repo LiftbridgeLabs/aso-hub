@@ -27,8 +27,9 @@ def _secure(request: Request) -> bool:
     return request.url.scheme == "https" or (own.scheme == "https" and own.hostname == request.url.hostname)
 
 
-def cookie(response, request: Request, name: str, value: str, seconds: int) -> None:
-    response.set_cookie(name, value, max_age=seconds, httponly=True, samesite="lax", secure=_secure(request), path="/")
+def cookie(response, request: Request, name: str, value: str, seconds: int, httponly: bool = True) -> None:
+    response.set_cookie(name, value, max_age=seconds, httponly=httponly, samesite="lax", secure=_secure(request),
+                        path="/")
 
 
 def _go(path: str) -> RedirectResponse:
