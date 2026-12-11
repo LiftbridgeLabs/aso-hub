@@ -232,6 +232,9 @@ def test_overview_sorts_by_the_column_picked_and_remembers_it(cfg, page):
     # The page's script updates the choice itself, so this cookie can't be HttpOnly.
     cookie = page.get("/?sort=todo").headers["set-cookie"]
     assert cookie.startswith("sort=todo;") and "httponly" not in cookie.lower()
+    # A plain visit saves the choice again in a form the script can change.
+    cookie = page.get("/").headers["set-cookie"]
+    assert cookie.startswith("sort=todo;") and "httponly" not in cookie.lower()
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the page's script")

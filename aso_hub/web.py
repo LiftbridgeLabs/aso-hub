@@ -362,9 +362,9 @@ def overview(request: Request, days: int | None = None, sort: str | None = None)
                   "waiting": sum(1 for r in reviews if r["wants_reply"])}
         response = _keep_period(page(request, "overview.html", cfg, conn, rows=rows, totals=totals, days=days,
                                      sort=order), request, asked)
-        if sort == order:
-            # Not HttpOnly: the page's own script saves the choice when it sorts without a reload.
-            web_auth.cookie(response, request, SORT_COOKIE, order, PERIOD_SECONDS, httponly=False)
+        # Not HttpOnly: the page's own script saves the choice when it sorts without a reload.
+        # Set on every visit, which also replaces an HttpOnly one from 2.8.0 the script couldn't change.
+        web_auth.cookie(response, request, SORT_COOKIE, order, PERIOD_SECONDS, httponly=False)
         return response
 
 
