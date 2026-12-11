@@ -28,6 +28,10 @@
         <td>{{ r.value | num }}</td>
         <td>{{ r.first | short_date }}{% if r.last != r.first %} to {{ r.last | short_date }}{% endif %}</td></tr>
       {% endfor %}
+      {% if s.unnamed %}
+      <tr class="rest"><td>Others Apple didn't name</td><td>Apps and websites</td><td>{{ s.unnamed | num }}</td>
+        <td></td></tr>
+      {% endif %}
     </tbody>
   </table>
   </div>
@@ -35,8 +39,8 @@
   <p class="note">From Apple's download report, which can count a few less than the downloads total above.
     Browsing covers the Today, Apps and Games tabs, charts and other store pages; links in other apps include
     deals apps, chat and social apps, and Safari.
-    {% if s.referrers %}Apple names an app, website or campaign link only on days enough downloads came from it,
-      so the named ones add up to less than the sources above.
+    {% if s.referrers %}Apple names an app, website or campaign link only on days enough downloads came from it{% if s.unnamed %},
+      so the rest of the links in other apps and on websites are counted together as others{% endif %}.
     {%- else %}Apple names the app, website or campaign link a download came from only on days enough downloads
       came from it; none did in this period.{% endif %}
     {% if src.since %}Days before {{ src.since | short_date }} were saved before the hub split downloads by source,

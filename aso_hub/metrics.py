@@ -138,6 +138,44 @@ def referrers(conn: sqlite3.Connection, apple_id: str, first: str, last: str) ->
     return sorted(found, key=lambda f: (-f["value"], f["name"].lower()))
 
 
+def unnamed(sources: dict | None, named: list[dict]) -> float:
+    """Downloads from links in other apps and on websites that Apple didn't name (too few
+    from each on any one day). Never below 0: the two reports can differ slightly."""
+    if not sources:
+        return 0
+    linked = sum(r["value"] for r in sources["rows"] if r["key"] in ("from_app", "from_web"))
+    return max(linked - sum(r["value"] for r in named if r["what"] in ("App", "Website")), 0)
+
+
+def _whole(value: float) -> int | float:
+    return int(value) if float(value).is_integer() else value
+
+
+SPIKE_TIMES = 2   # a day with at least twice the downloads of the week before it...
+SPIKE_MIN = 10    # ...and at least this many
+
+
+def spike(conn: sqlite3.Connection, apple_id: str, last: str | None = None) -> dict | None:
+    """`last` (by default the newest day Apple has split by source), when it had a download
+    spike: how many, the usual day before it, the biggest source and the apps or sites Apple
+    names. None on an ordinary day."""
+    last = last or latest_analytics_day(conn, apple_id, DOWNLOADS)
+    sources = download_sources(conn, apple_id, last, last) if last else None
+    if not sources:
+        return None
+    daily = downloads(conn, apple_id)
+    before = [daily.get(d, 0) for d in days_back(shift(last, -1), 7) if d >= min(daily)]
+    usual = sum(before) / len(before) if before else 0
+    count = max(daily.get(last, 0), sources["total"])
+    if count < SPIKE_MIN or count < SPIKE_TIMES * usual:
+        return None
+    top = max(sources["rows"], key=lambda r: r["value"])
+    return {"date": last, "downloads": _whole(count), "usual": round(usual, 1),
+            "top": {"key": top["key"], "label": top["label"], "share": round(top["share"], 3)},
+            "named": [{"name": r["name"], "what": r["what"], "value": _whole(r["value"])}
+                      for r in referrers(conn, apple_id, last, last)[:3]]}
+
+
 def top_countries(found: list[tuple[str, float]], shown: int = 10) -> dict:
     """The first `shown` countries with each one's share, and the rest as one row."""
     total = sum(v for _, v in found)

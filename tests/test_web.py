@@ -301,6 +301,8 @@ def test_app_page_shows_where_downloads_came_from(cfg, page):
     assert "com.example.unlisted App 2 Dec 7" in text  # no store name: the id itself
     assert "<td>&lt;b&gt;blog.example.com&lt;/b&gt;</td><td>Website</td>" in html  # Apple's text is never markup
     assert "Apple doesn't say" not in text  # an empty "other" row is left out
+    # 15 from links in other apps and 0 on websites, 13 of them named (9 + 2 + 2; campaigns overlap).
+    assert "Others Apple didn't name Apps and websites 2" in text
 
 
 def test_no_sources_section_without_split_downloads(cfg, page):

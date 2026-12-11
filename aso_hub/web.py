@@ -151,6 +151,8 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
     analytics_window = window(analytics_day)
     deletions_window = window(deletions_day)
     sources_window = window(sources_day)
+    sources = metrics.download_sources(conn, apple_id, *sources_window) if sources_window else None
+    named = metrics.referrers(conn, apple_id, *sources_window) if sources_window else []
 
     funnel = None
     if analytics_window:
@@ -205,8 +207,9 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
         "funnel": funnel,
         "rows": rows,
         "sources_day": sources_day,
-        "sources": metrics.download_sources(conn, apple_id, *sources_window) if sources_window else None,
-        "referrers": metrics.referrers(conn, apple_id, *sources_window) if sources_window else [],
+        "sources": sources,
+        "referrers": named,
+        "unnamed": metrics.unnamed(sources, named),
     }
 
 

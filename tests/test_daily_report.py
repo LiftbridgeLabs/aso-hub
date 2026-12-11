@@ -1,5 +1,5 @@
-from aso_hub import daily_report, db
-from conftest import add_sales_day
+from aso_hub import daily_report, db, metrics
+from conftest import add_analytics, add_sales_day
 
 LUMEN = "1000000001"
 
@@ -87,3 +87,44 @@ def test_a_group_with_an_app_no_longer_in_config_is_left_out(cfg, conn):
 
     assert snap["groups"] == []
     assert next(a for a in snap["apps"] if a["id"] == "lumen-ios")["visibility"]["current"] == 13.9
+
+
+def _downloads_split(conn, day: str, split: dict[str, int]) -> None:
+    rows = {(day, "US", "iPhone", "first_time_downloads"): (sum(split.values()), None)}
+    rows |= {(day, "US", "iPhone", m): (v, None) for m, v in split.items()}
+    add_analytics(conn, LUMEN, metrics.DOWNLOADS, day, rows)
+
+
+def test_a_spike_says_where_it_came_from(cfg, conn):
+    for day in metrics.days_back("2026-12-05", 7):
+        add_sales_day(conn, day, {(LUMEN, "US", "iPhone", "first_time_units"): 3})
+    add_sales_day(conn, "2026-12-06", {(LUMEN, "US", "iPhone", "first_time_units"): 30})
+    _downloads_split(conn, "2026-12-06", {"from_app": 24, "from_search": 6})
+    add_analytics(conn, LUMEN, metrics.REFERRERS, "2026-12-07", {
+        ("2026-12-06", "US", "iPhone", "via:from_app:net.example.deals"): (14, None),
+        ("2026-12-06", "US", "iPhone", "via:from_web:blog.example.com"): (5, None)})
+    with conn:
+        conn.execute("INSERT INTO app_names VALUES ('net.example.deals', 'Deals Daily', '2026-12-07')")
+
+    lumen = next(a for a in daily_report.snapshot(conn, cfg)["apps"] if a["id"] == "lumen-ios")
+    assert lumen["spike"] == {
+        "date": "2026-12-06", "downloads": 30, "usual": 3.0,
+        "top": {"key": "from_app", "label": "Links in other apps", "share": 0.8},
+        "named": [{"name": "Deals Daily", "what": "App", "value": 14},
+                  {"name": "blog.example.com", "what": "Website", "value": 5}]}
+
+
+def test_an_ordinary_day_has_no_spike(cfg, conn):
+    for day in metrics.days_back("2026-12-05", 7):
+        add_sales_day(conn, day, {(LUMEN, "US", "iPhone", "first_time_units"): 8})
+    add_sales_day(conn, "2026-12-06", {(LUMEN, "US", "iPhone", "first_time_units"): 12})
+    _downloads_split(conn, "2026-12-06", {"from_search": 12})   # 12 is under twice the usual 8
+    lumen = next(a for a in daily_report.snapshot(conn, cfg)["apps"] if a["id"] == "lumen-ios")
+    assert "spike" not in lumen
+
+
+def test_a_small_app_needs_ten_downloads_for_a_spike(cfg, conn):
+    add_sales_day(conn, "2026-12-05", {(LUMEN, "US", "iPhone", "first_time_units"): 1})
+    _downloads_split(conn, "2026-12-06", {"from_app": 9})   # nine times the usual, but only 9
+    lumen = next(a for a in daily_report.snapshot(conn, cfg)["apps"] if a["id"] == "lumen-ios")
+    assert "spike" not in lumen

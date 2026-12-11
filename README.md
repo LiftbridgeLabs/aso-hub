@@ -204,7 +204,7 @@ and links to this project. A failed pull shows a banner with the reason.
 | Downloads by country | The same two reports, per country | For each day and country, the larger of the two, so the countries can add up to a little more than the app's total. |
 | Impressions, page views | App Store Discovery and Engagement report | Pages show total counts (what App Store Connect and ASO Atlas show). The page-view spike rule uses unique devices, so one person reloading the page isn't a spike. |
 | Seen in App Store search | App Store Discovery and Engagement report, `Source Type` | The impressions Apple counted as coming from search on people's devices. No search terms or positions. Days saved before the hub counted them show a dash once Apple no longer offers their files. |
-| Where downloads came from | App Downloads report, `Source Type`; App Downloads Detailed report, `Source Info` and `Campaign` | First-time downloads by where people started. Apple names a referring app, website or campaign link (the `ct=` tag on an App Store link you made) only on days enough downloads share it, so the named ones add up to less. A referring app's name comes from Apple's public app lookup (itunes.apple.com, no key sent), once per app. After updating, the next pull rereads the month of files Apple keeps; days older than that aren't split. Google Play's traffic-source file isn't read yet: for small apps it puts every install under "Other". |
+| Where downloads came from | App Downloads report, `Source Type`; App Downloads Detailed report, `Source Info` and `Campaign` | First-time downloads by where people started. Apple names a referring app, website or campaign link (the `ct=` tag on an App Store link you made) only on days enough downloads share it; the rest show as one "Others Apple didn't name" row. A referring app's name comes from Apple's public app lookup (itunes.apple.com, no key sent), once per app. After updating, the next pull rereads the month of files Apple keeps; days older than that aren't split. Google Play's traffic-source file isn't read yet: for small apps it puts every install under "Other". |
 | Keyword positions | AsoBeast | For Apple apps these come from Apple's public search, which can differ from what the App Store app shows. |
 | Deletions | App Store Installation and Deletion report | Can end a day earlier than the impressions report. |
 | Proceeds | App Store Purchases report, `Proceeds in USD` | Apple's own dollar figure. ASO Atlas differs by a few cents on some days ($2.83 vs $2.78), probably its own currency rates. |
@@ -276,6 +276,10 @@ at once, so a failed pull leaves the last good day. Apps are matched by store id
   give each app's visibility and listing audit score with their 7-day change,
   and the same visibility for a linked group (one app on both stores).
   `report-snapshot` prints them as JSON for a daily-report script of your own.
+  For an App Store app whose newest day split by source was a spike (at least
+  10 first-time downloads and twice the average of the 7 days before), it adds
+  `spike`: the day, the count, the usual day, the biggest source and up to three
+  apps or sites Apple names.
 
 ## Rules
 

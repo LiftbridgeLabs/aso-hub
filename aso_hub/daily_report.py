@@ -93,8 +93,12 @@ def snapshot(conn: sqlite3.Connection, cfg: Settings) -> dict:
             downloads, proceeds = _app_store(conn, app, end)
         else:
             downloads, proceeds = _google_play(conn, app), []
-        apps.append({"id": app.slug, "name": app.name,
-                     "platform": "ios" if app.store == "app_store" else "android",
-                     "downloads": downloads, "proceeds": proceeds,
-                     "ranks": _ranks(conn, app, cfg.keywords)} | per_app.get(app.slug, {}))
+        entry = {"id": app.slug, "name": app.name,
+                 "platform": "ios" if app.store == "app_store" else "android",
+                 "downloads": downloads, "proceeds": proceeds,
+                 "ranks": _ranks(conn, app, cfg.keywords)} | per_app.get(app.slug, {})
+        # Where a spike came from (Apple only: Google Play's sources are all "Other" for small apps).
+        if app.store == "app_store" and (found := metrics.spike(conn, app.apple_id)):
+            entry["spike"] = found
+        apps.append(entry)
     return {"source": "hub", "apps": apps, "groups": groups}
