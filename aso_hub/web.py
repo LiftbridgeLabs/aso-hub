@@ -209,7 +209,9 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
         "sources_day": sources_day,
         "sources": sources,
         "referrers": named,
-        "unnamed": metrics.unnamed(sources, named),
+        # Only named downloads from the days split by source count against the split.
+        "unnamed": metrics.unnamed(sources, metrics.referrers(conn, apple_id, sources["since"], sources_window[1])
+                                   if sources and sources["since"] else named),
     }
 
 

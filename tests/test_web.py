@@ -275,6 +275,25 @@ def test_download_sources_start_after_days_saved_before_the_split(cfg):
         ("App Store search", 2), ("Browsing the App Store", 0), ("Links in other apps", 5), ("Links on websites", 0)]
 
 
+
+def test_unnamed_rest_counts_only_names_from_the_split_days(cfg):
+    conn = db.connect(cfg.database_path)
+    add_sales_day(conn, "2026-10-22", {(LUMEN, "US", "iPhone", "first_time_units"): 1})
+    add_analytics(conn, LUMEN, metrics.DOWNLOADS, "2026-10-20",
+                  {("2026-10-20", "US", "iPhone", "first_time_downloads"): (9, None)})   # saved before the split
+    add_analytics(conn, LUMEN, metrics.DOWNLOADS, "2026-10-22", {
+        ("2026-10-22", "US", "iPhone", "first_time_downloads"): (10, None),
+        ("2026-10-22", "US", "iPhone", "from_app"): (10, None)})
+    add_analytics(conn, LUMEN, metrics.REFERRERS, "2026-10-23", {
+        ("2026-10-20", "US", "iPhone", "via:from_app:net.example.deals"): (8, None),
+        ("2026-10-22", "US", "iPhone", "via:from_app:net.example.deals"): (2, None)})
+    numbers = web.store_numbers(conn, cfg.app("lumen-ios"))
+    conn.close()
+    assert numbers["sources"]["since"] == "2026-10-21"
+    assert numbers["referrers"][0]["value"] == 10   # the table still shows the whole period
+    assert numbers["unnamed"] == 8                  # 10 linked on Oct 22, 2 of them named
+
+
 def test_app_page_shows_where_downloads_came_from(cfg, page):
     conn = db.connect(cfg.database_path)
     add_sales_day(conn, "2026-12-07", {(LUMEN, "US", "iPhone", "first_time_units"): 1})
