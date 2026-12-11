@@ -4,6 +4,14 @@
 <span class="chip {{ 'up' if change > 0 else 'down' if change < 0 else '' }}">
   {{- '▲ +' if change > 0 else '▼ −' if change < 0 else '' }}{{ change | abs | num }}</span>
 {%- endmacro %}
+{# A heading that sorts the table by its column; tapping the current one flips the order. #}
+{% macro sort_head(key, label, cls="") -%}
+{%- set on = sort.lstrip("-") == key -%}
+{%- set low_first = (key == "name") != sort.startswith("-") -%}
+<th{% if cls %} class="{{ cls }}"{% endif %}{% if on %} aria-sort="{{ 'ascending' if low_first else 'descending' }}"{% endif %}>
+  <a class="sort{{ ' on' if on }}" href="?sort={{ ('' if sort.startswith('-') else '-') ~ key if on else key }}">
+  {{- label }}{% if on %} <span aria-hidden="true">{{ '▲' if low_first else '▼' }}</span>{% endif %}</a></th>
+{%- endmacro %}
 {% block content %}
 <div class="head">
   <h1>Overview</h1>
@@ -36,7 +44,8 @@
 <section class="panel flush">
   <div class="scroll">
   <table class="apps">
-    <thead><tr><th>App</th><th>Downloads</th><th>Change</th><th class="trend">Trend</th><th class="rating-col">Rating</th><th>To do</th></tr></thead>
+    <thead><tr>{{ sort_head("name", "App") }}{{ sort_head("downloads", "Downloads") }}{{ sort_head("change", "Change") }}
+      <th class="trend">Trend</th>{{ sort_head("rating", "Rating", "rating-col") }}{{ sort_head("todo", "To do") }}</tr></thead>
     <tbody>
       {% for r in rows %}{% set f = r.figures %}
       <tr>

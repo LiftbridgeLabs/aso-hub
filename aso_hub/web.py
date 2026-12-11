@@ -29,7 +29,7 @@ from . import (
 )
 from .access import AccessCheck
 from .guard import Guard, SignedIn, cloudflare_access
-from .ui import HERE, all_actions, conn_and_config, money, num, page
+from .ui import HERE, STORE_NAMES, all_actions, conn_and_config, money, num, page
 
 
 @asynccontextmanager
@@ -272,6 +272,44 @@ def _keep_period(response, request: Request, days: int | None):
     return response
 
 
+SORT_COOKIE = "sort"
+STORE_ORDER = list(STORE_NAMES)
+
+
+def _figure(name: str):
+    return lambda r: r["figures"][name] if r["figures"] else None
+
+
+# Each column the overview sorts by: the value it sorts on (None goes last) and whether
+# its first tap puts the highest first. A leading "-" in the choice flips the order.
+SORTS = {
+    "name": (lambda r: (r["app"].name.casefold(), STORE_ORDER.index(r["app"].store)), False),
+    "downloads": (_figure("value"), True),
+    "change": (_figure("change"), True),
+    "rating": (lambda r: r["ratings"]["average"] if r["ratings"] and r["ratings"]["count"] else None, True),
+    "todo": (lambda r: r["todo"], True),
+}
+
+
+def _sort_choice(request: Request, sort: str | None) -> str:
+    """The column asked for, else the last one picked on this browser, else name."""
+    for choice in (sort, request.cookies.get(SORT_COOKIE)):
+        if choice and choice.removeprefix("-") in SORTS:
+            return choice
+    return "name"
+
+
+def _sorted(rows: list[dict], choice: str) -> list[dict]:
+    """The overview's rows in the chosen order. Apps with nothing to sort on go last,
+    by name; ties keep name order."""
+    rows = sorted(rows, key=SORTS["name"][0])
+    value, high_first = SORTS[choice.removeprefix("-")]
+    if choice.startswith("-"):
+        high_first = not high_first
+    known = [r for r in rows if value(r) is not None]
+    return sorted(known, key=value, reverse=high_first) + [r for r in rows if value(r) is None]
+
+
 def _reply_at(cfg: settings.Settings) -> float:
     return cfg.rules.get("new_review", {}).get("reply_at_or_below", asobeast.REPLY_AT_OR_BELOW)
 
@@ -299,11 +337,12 @@ def overview_row(conn: sqlite3.Connection, cfg: settings.Settings, a: settings.A
 
 
 @app.get("/", response_class=HTMLResponse)
-def overview(request: Request, days: int | None = None):
+def overview(request: Request, days: int | None = None, sort: str | None = None):
     cfg, conn = conn_and_config()
     asked, days = days, _period(request, days)
+    order = _sort_choice(request, sort)
     with closing(conn):
-        rows = [overview_row(conn, cfg, a, days) for a in cfg.apps]
+        rows = _sorted([overview_row(conn, cfg, a, days) for a in cfg.apps], order)
         shown = [r["figures"] for r in rows if r["figures"]]
         proceeds = [f["proceeds"] for f in shown if f["proceeds"] is not None]
         reviews = keywords.all_reviews(conn, cfg.apps, _reply_at(cfg))["reviews"]
@@ -314,8 +353,11 @@ def overview(request: Request, days: int | None = None):
                   "todo": sum(r["todo"] for r in rows), "fyi": sum(r["fyi"] for r in rows),
                   "reviews": sum(1 for r in reviews if (r.get("reviewedAt") or "")[:10] >= since),
                   "waiting": sum(1 for r in reviews if r["wants_reply"])}
-        return _keep_period(page(request, "overview.html", cfg, conn, rows=rows, totals=totals, days=days),
-                            request, asked)
+        response = _keep_period(page(request, "overview.html", cfg, conn, rows=rows, totals=totals, days=days,
+                                     sort=order), request, asked)
+        if sort == order:
+            web_auth.cookie(response, request, SORT_COOKIE, order, PERIOD_SECONDS)
+        return response
 
 
 @app.get("/apps/{slug}", response_class=HTMLResponse)

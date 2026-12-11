@@ -160,7 +160,9 @@ old stylesheet.
 - **Overview**: totals across all apps (downloads, App Store proceeds, to-dos,
   new reviews), then one row per app: downloads for the range (installs by new
   users on Google Play, installs on Amazon), the change, a trend line, the rating
-  and its to-dos.
+  and its to-dos. The rows start in name order; tap App, Downloads, Change,
+  Rating or To do to sort by it (tap again to flip), and the hub remembers the
+  choice on that browser (a `sort` cookie).
   Everything else is on the app's own page.
 - **App page**: funnel (impressions → page views → downloads), downloads,
   proceeds, deletions, charts of downloads, impressions, page views and

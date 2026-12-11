@@ -199,6 +199,35 @@ def test_overview_adds_up_the_apps(cfg, page):
     assert "Beacon Google Play No Google Play report files read yet." in home
 
 
+def test_overview_sorts_by_the_column_picked_and_remembers_it(cfg, page):
+    conn = db.connect(cfg.database_path)
+    for d in metrics.days_back("2026-10-27", 7):
+        add_sales_day(conn, d, {(LUMEN, "US", "iPhone", "first_time_units"): 2,
+                                ("1000000002", "US", "iPhone", "first_time_units"): 1})
+    conn.close()
+
+    def order(text: str) -> list[str]:
+        table = text[text.index('<table class="apps">'):text.index("</table>")]
+        return [f"{n} {s}" for n, s in re.findall(r"<strong>([^<]+)</strong><small>([^<]+)</small>", table)]
+
+    # Same name: App Store, then Google Play, then Amazon.
+    by_name = ["Atlas App Store", "Beacon Google Play", "Beacon Amazon Appstore", "Kettle App Store",
+               "Lumen App Store", "Lumen Google Play", "Tandem App Store"]
+    assert order(page.get("/").text) == by_name
+    # Most downloads first; apps with no numbers go last, by name.
+    text = page.get("/?sort=downloads").text
+    # Atlas and Tandem sold nothing (0, tied, so by name); the rest have no store numbers at all.
+    assert order(text) == ["Lumen App Store", "Kettle App Store", "Atlas App Store", "Tandem App Store",
+                           "Beacon Google Play", "Beacon Amazon Appstore", "Lumen Google Play"]
+    assert 'aria-sort="descending"' in text and 'href="?sort=-downloads"' in text
+    # The choice stays when Overview is opened again, until another is picked.
+    assert order(page.get("/").text)[0] == "Lumen App Store"
+    assert order(page.get("/?sort=-downloads").text)[:4] == ["Atlas App Store", "Tandem App Store",
+                                                             "Kettle App Store", "Lumen App Store"]
+    assert order(page.get("/?sort=-name").text) == by_name[::-1]
+    assert order(page.get("/?sort=nonsense").text) == by_name[::-1]
+
+
 def test_side_menu_lists_each_app_once_with_its_stores(cfg, page):
     text = page.get("/apps/lumen-android").text
     menu = text[text.index('<nav class="side-apps"'):text.index("</nav>", text.index('<nav class="side-apps"'))]
