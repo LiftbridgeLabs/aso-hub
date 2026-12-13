@@ -236,7 +236,9 @@ file under Settings → Connections → Amazon Appstore. Amazon rewrites the cur
 month every day; uploading a newer copy replaces the days it covers, so nothing
 is counted twice. A file can hold rows for apps not on the list yet: they're
 kept, and show up once the app is added. Amazon apps stay out of the AsoBeast
-pull, `report-snapshot` and the crash digest. The review export isn't read yet.
+pull and the crash digest; `report-snapshot` lists them with platform "amazon"
+and their installs, as fresh as the last file uploaded. The review export isn't
+read yet.
 
 Checked against ASO Atlas for one ten-day stretch: downloads, impressions,
 page views and deletions matched every day.

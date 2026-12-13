@@ -1,4 +1,4 @@
-from aso_hub import daily_report, db, metrics
+from aso_hub import amazon, daily_report, db, metrics
 from conftest import add_analytics, add_sales_day
 
 LUMEN = "1000000001"
@@ -128,3 +128,20 @@ def test_a_small_app_needs_ten_downloads_for_a_spike(cfg, conn):
     _downloads_split(conn, "2026-12-06", {"from_app": 9})   # nine times the usual, but only 9
     lumen = next(a for a in daily_report.snapshot(conn, cfg)["apps"] if a["id"] == "lumen-ios")
     assert "spike" not in lumen
+
+
+def test_an_amazon_app_lists_its_uploaded_installs(cfg, conn):
+    beacon = next(a for a in daily_report.snapshot(conn, cfg)["apps"] if a["id"] == "beacon-amazon")
+    assert beacon["platform"] == "amazon" and beacon["downloads"] == [] and beacon["proceeds"] == []
+
+    amazon.save(conn, "acq.csv", (
+        b"Date,Device Type,Marketplace,App ASIN,App Name,Daily Installs (unique),Daily Install Events,"
+        b"Current User Installs\n"
+        b"12-01-2026,Fire TV,Amazon.com,B0DEMO0001,Beacon,3,4,100\n"
+        b"12-01-2026,Fire TV,Amazon.co.uk,B0DEMO0001,Beacon,1,1,20\n"
+        b"12-03-2026,Fire TV,Amazon.com,B0DEMO0001,Beacon,2,2,102\n"))
+    beacon = next(a for a in daily_report.snapshot(conn, cfg)["apps"] if a["id"] == "beacon-amazon")
+    # Every store added up; a day missing from the file counts as 0, like Apple's.
+    assert beacon["downloads"] == [{"date": "2026-12-01", "value": 4}, {"date": "2026-12-02", "value": 0},
+                                   {"date": "2026-12-03", "value": 2}]
+    assert beacon["ranks"] == [] and "spike" not in beacon

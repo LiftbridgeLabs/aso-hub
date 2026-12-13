@@ -6,7 +6,7 @@ comparison never mixes these with the older ASO Atlas snapshots.
 """
 import sqlite3
 
-from . import asobeast, db, metrics, overlay, play_reports
+from . import amazon, asobeast, db, metrics, overlay, play_reports
 from .settings import App, Settings
 
 DAYS = 7
@@ -50,6 +50,17 @@ def _google_play(conn: sqlite3.Connection, app: App) -> list:
     return _series(installs, end, min(installs)) if end and installs else []
 
 
+def _amazon(conn: sqlite3.Connection, app: App) -> list:
+    """Installs from the Amazon files uploaded so far (days behind, and only as fresh as the
+    last upload: the report shows the day, so an old file reads as old)."""
+    installs = amazon.daily(conn, app.amazon_asin, "installs") if app.amazon_asin else {}
+    end = amazon.latest_day(conn, app.amazon_asin, "installs") if installs else None
+    return _series(installs, end, min(installs)) if end else []
+
+
+PLATFORMS = {"app_store": "ios", "google_play": "android", "amazon": "amazon"}
+
+
 def _trend(value: dict | None) -> dict | None:
     if not value or value.get("current") is None:
         return None
@@ -87,14 +98,14 @@ def snapshot(conn: sqlite3.Connection, cfg: Settings) -> dict:
     end = metrics.latest_sales_day(conn)
     per_app, groups = _visibility(conn, cfg)
     apps = []
-    # Amazon's numbers arrive a month at a time, by hand, so they stay out of the daily report.
-    for app in (a for a in cfg.apps if a.store != "amazon"):
+    for app in cfg.apps:
         if app.store == "app_store":
             downloads, proceeds = _app_store(conn, app, end)
+        elif app.store == "amazon":
+            downloads, proceeds = _amazon(conn, app), []
         else:
             downloads, proceeds = _google_play(conn, app), []
-        entry = {"id": app.slug, "name": app.name,
-                 "platform": "ios" if app.store == "app_store" else "android",
+        entry = {"id": app.slug, "name": app.name, "platform": PLATFORMS[app.store],
                  "downloads": downloads, "proceeds": proceeds,
                  "ranks": _ranks(conn, app, cfg.keywords)} | per_app.get(app.slug, {})
         # Where a spike came from (Apple only: Google Play's sources are all "Other" for small apps).
