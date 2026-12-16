@@ -25,7 +25,8 @@ THRESHOLDS = {
     "days": "days looked at", "min_per_day": "lowest downloads a day", "max_rate": "most deletions per download",
     "min_downloads": "downloads needed", "baseline_days": "days compared with", "factor": "times the usual views",
     "min_views": "views needed", "downloads_factor": "downloads below this many times usual",
-    "places": "places lost", "from_top": "only keywords in the top", "many_users": "people for high priority",
+    "places": "places lost", "from_top": "only keywords in the top",
+    "whole_app": "searches falling together for one whole-app to-do", "many_users": "people for high priority",
     "reply_at_or_below": "needs a reply at this many stars or fewer",
 }
 

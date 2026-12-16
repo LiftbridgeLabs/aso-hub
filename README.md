@@ -295,7 +295,11 @@ To do:
 - A keyword whose usual spot the week before (the middle of its 7 checks) was
   in the top 50 sits 15+ places below that on each of the last 3 checks (hidden
   single words don't count). The usual spot, not the best day, so a search that
-  swings 40 places a day doesn't raise a false alarm.
+  swings 40 places a day doesn't raise a false alarm. When 3 or more searches in
+  one market fall that way on the same checks (at any spot, at least one of them
+  in the top 50), it's one to-do for the app instead: searches with different
+  apps on top don't fall together because of one competitor, so the store is
+  ranking the whole app lower there.
 - Deletions above 50% of first-time downloads over 14 days (needs 10 downloads).
 - A review from the last 7 days with no reply (says where to reply).
 

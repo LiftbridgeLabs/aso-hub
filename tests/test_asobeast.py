@@ -151,6 +151,38 @@ def test_keyword_drop_needs_a_full_week_before(cfg, conn):
     assert rules.findings(only(cfg, "keyword_drop"), conn) == []
 
 
+def test_searches_falling_together_are_one_whole_app_drop(cfg, conn):
+    # Morrow, Dec 2026: unrelated searches fell 25-60 places on the same checks.
+    save(conn, "keywords", "lumen-ios:us", [keyword(k, k) for k in ("k1", "k2", "k3", "k4")])
+    save(conn, "rankings", "lumen-ios", {"series": [
+        series("k1", "self hosted audiobook", [20, 21, 20, 22, 20, 21, 20, 46, 48, 53]),
+        series("k2", "apple tv audiobook", [29, 30, 29, 29, 30, 29, 29, 61, 61, 60]),
+        series("k3", "offline audiobook", [62, 63, 62, 59, 62, 63, 62, 115, 118, 129]),  # past the top 50
+        series("k4", "morrow audiobook", [1] * 10),  # held
+    ]})
+    found = rules.findings(only(cfg, "keyword_drop"), conn)
+    assert [(f.key, f.title, f.priority) for f in found] == [
+        ("us:app", "Lumen (Apple) fell across 3 US searches", "high")]
+    assert ("“self hosted audiobook” #20 → #53, “apple tv audiobook” #29 → #60, “offline audiobook” #62 → #129. "
+            "Searches with different apps on top don't fall together") in found[0].detail
+
+
+def test_two_drops_stay_separate(cfg, conn):
+    save(conn, "keywords", "lumen-ios:us", [keyword("k1", "a"), keyword("k2", "b")])
+    save(conn, "rankings", "lumen-ios", {"series": [
+        series("k1", "self hosted audiobook", [20] * 7 + [46, 48, 53]),
+        series("k2", "offline audiobook", [62] * 7 + [115, 118, 129])]})  # falls, but past the top 50
+    # Two searches falling isn't the whole app; the one past the top 50 gets no to-do of its own.
+    assert [f.key for f in rules.findings(only(cfg, "keyword_drop"), conn)] == ["us:k1"]
+
+
+def test_falls_only_past_the_top_50_are_not_a_whole_app_drop(cfg, conn):
+    save(conn, "keywords", "lumen-ios:us", [keyword(k, k) for k in ("k1", "k2", "k3")])
+    save(conn, "rankings", "lumen-ios", {"series": [
+        series(k, k, [70] * 7 + [120, 121, 122]) for k in ("k1", "k2", "k3")]})
+    assert rules.findings(only(cfg, "keyword_drop"), conn) == []
+
+
 def review(rid, score, day, replied=False):
     return {"reviewId": rid, "score": score, "title": "Nice", "text": "Works with my server.", "version": "1.12",
             "reviewedAt": f"{day}T10:00:00.000Z", "repliedAt": f"{day}T12:00:00.000Z" if replied else None}

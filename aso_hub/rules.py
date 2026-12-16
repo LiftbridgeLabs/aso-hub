@@ -108,11 +108,16 @@ def keyword_drop(conn: sqlite3.Connection, app: App, cfg: dict, settings: Settin
     """A shown keyword whose usual spot the week before (the middle of its checks) was in
     the top `from_top`, and that sits `places` or more below it on each of the last `days`
     checks. The usual spot, not the best day: some searches swing 40 places from one day
-    to the next (a keyword that swings between #35 and #53), and one good day isn't a baseline."""
+    to the next (a keyword that swings between #35 and #53), and one good day isn't a baseline.
+
+    When `whole_app` or more searches in one market fell that way on the same checks (any
+    usual spot, at least one in the top `from_top`), it's one finding for the app instead:
+    searches with different apps on top don't fall together because of one competitor."""
     series, _ = db.latest_snapshot(conn, "rankings", app.slug)
     hidden = asobeast.hidden_ids(conn, app, settings.keywords)
     days, places, from_top = cfg["days"], cfg["places"], cfg["from_top"]
-    found = []
+    whole_app = cfg.get("whole_app", 3)
+    fell: dict[str, list[tuple[dict, int, list[dict]]]] = {}
     for s in (series or {}).get("series", []):
         if s["country"] not in app.markets or s["keywordId"] in hidden:
             continue
@@ -123,7 +128,25 @@ def keyword_drop(conn: sqlite3.Connection, app: App, cfg: dict, settings: Settin
             continue
         # Days it wasn't found count as just past the checked depth.
         usual = statistics.median_low(asobeast.ranked(p) for p in before)
-        if usual <= from_top and all(asobeast.ranked(p) >= usual + places for p in window):
+        if all(asobeast.ranked(p) >= usual + places for p in window):
+            fell.setdefault(s["country"], []).append((s, usual, window))
+    found = []
+    for country, drops in fell.items():
+        top = [d for d in drops if d[1] <= from_top]
+        if len(drops) >= whole_app and top:
+            drops.sort(key=lambda d: d[1])
+            examples = ", ".join(f"“{s['text']}” #{usual} → {_label(window[-1])}" for s, usual, window in drops[:4])
+            found.append(Finding(
+                "keyword_drop", app.slug, f"{country}:app",
+                f"{app.label} fell across {len(drops)} {country.upper()} searches",
+                f"{len(drops)} searches sit {places}+ places below their usual spot of the week before on each "
+                f"of the last {days} checks: {examples}. Searches with different apps on top don't fall "
+                f"together because of one competitor, so the store is ranking the app lower in "
+                f"{country.upper()} as a whole. If the listing didn't change in the last two weeks (AsoBeast → "
+                f"Changes), it usually follows recent downloads or ratings, and a new version makes the store "
+                f"read the listing again. It clears by itself once the searches recover.", "high"))
+            continue
+        for s, usual, window in top:
             now = ", ".join(_label(p) for p in window)
             found.append(Finding(
                 "keyword_drop", app.slug, f"{s['country']}:{s['keywordId']}",

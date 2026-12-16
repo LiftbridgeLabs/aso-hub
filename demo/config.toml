@@ -96,12 +96,15 @@ downloads_factor = 1.5
 # A tracked keyword sits `places` or more below its usual spot of the week
 # before on each of the last `days` checks. Only keywords usually in the top
 # `from_top` count: a fall from #120 to #200 changes nothing, since almost
-# nobody scrolls that far.
+# nobody scrolls that far. When `whole_app` or more searches in one market fall
+# that way together (at any spot, one or more in the top `from_top`), it's one
+# to-do for the app instead of one per search.
 [rules.keyword_drop]
 enabled = true
 places = 15
 days = 3
 from_top = 50
+whole_app = 3
 
 # A new rating or review arrives. A review of `reply_at_or_below` stars or fewer is
 # a to-do (worth a reply); better ones are only listed under "Worth knowing".

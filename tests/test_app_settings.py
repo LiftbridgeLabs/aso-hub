@@ -120,7 +120,8 @@ def test_rules_and_the_digest(cfg, hub):
             "low_downloads.min_per_day.kettle-ios": "2.5"}
     post(hub, "/settings/alerts/rules", **data)
     rules = now_settings(cfg).rules
-    assert rules["keyword_drop"] == {"enabled": True, "places": 20, "days": 4, "from_top": 30}
+    # A threshold the form didn't send keeps its value.
+    assert rules["keyword_drop"] == {"enabled": True, "places": 20, "days": 4, "from_top": 30, "whole_app": 3}
     assert rules["low_downloads"]["min_per_day"] == {"kettle-ios": 2.5}
     assert rules["new_review"]["enabled"] is False
     assert hub.post("/settings/alerts/rules", data={"keyword_drop.days": "zero"}).status_code == 400
