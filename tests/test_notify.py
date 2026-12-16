@@ -1,4 +1,5 @@
 import dataclasses
+import datetime as dt
 import json
 
 import httpx
@@ -138,3 +139,52 @@ def test_a_failed_second_message_keeps_its_items_for_next_time(hooked, conn):
     done = conn.execute("SELECT COUNT(*) FROM sent_alerts").fetchone()[0]
     assert 0 < done < 30
     assert notify.send(conn, hooked, httpx.MockTransport(FakeDiscord())) == f"posted {30 - done} new to-dos"
+
+
+def test_a_snoozed_hub_todo_stays_quiet_and_wakes(hooked, conn, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from aso_hub import rules, web
+
+    monkeypatch.setattr(rules, "_today", lambda: dt.date(2026, 10, 28))
+    add_action(conn, "us:k1", priority="high")
+    add_action(conn, "us:k2")
+    hub = TestClient(web.app, headers={"sec-fetch-site": "same-origin"}, follow_redirects=False)
+    page = hub.get("/actions").text
+    assert page.count("Snooze a week") == 2
+
+    form = {"rule": "keyword_drop", "app": "lumen-ios", "key": "us:k1", "days": "7", "back": "/apps/lumen-ios"}
+    r = hub.post("/actions/snooze", data=form)
+    assert r.status_code == 303 and r.headers["location"].startswith("/apps/lumen-ios?saved=Snoozed")
+    assert conn.execute("SELECT snoozed_until FROM hub_actions WHERE key = 'us:k1'").fetchone()[0] == "2026-11-04"
+    # Quiet in Discord, listed last, and out of the menu's count.
+    assert [i["title"] for i in notify.open_todos(conn, hooked)] == ["Title us:k2"]
+    page = hub.get("/actions").text
+    assert page.index("Title us:k2") < page.index("Title us:k1")
+    assert "snoozed until Nov 4" in page and "Wake it" in page
+
+    assert hub.post("/actions/snooze", data=form | {"days": "0"}).headers["location"].startswith(
+        "/apps/lumen-ios?saved=Woken")
+    assert len(notify.open_todos(conn, hooked)) == 2
+    # A week later it would have woken by itself.
+    hub.post("/actions/snooze", data=form)
+    monkeypatch.setattr(rules, "_today", lambda: dt.date(2026, 11, 4))
+    assert len(notify.open_todos(conn, hooked)) == 2
+
+
+def test_snoozing_refuses_odd_requests(cfg, conn):
+    from fastapi.testclient import TestClient
+
+    from aso_hub import web
+
+    add_action(conn, "us:k1")
+    hub = TestClient(web.app, headers={"sec-fetch-site": "same-origin"}, follow_redirects=False)
+    form = {"rule": "keyword_drop", "app": "lumen-ios", "key": "us:k1", "days": "7", "back": "//evil.example"}
+    assert hub.post("/actions/snooze", data=form | {"days": "365"}).status_code == 400
+    # Never sends you off the hub.
+    assert hub.post("/actions/snooze", data=form).headers["location"].startswith("/actions?")
+    assert "already+gone" in hub.post("/actions/snooze", data=form | {"key": "nope"}).headers["location"]
+    # A post from another site is turned away before it gets here.
+    other = TestClient(web.app, headers={"sec-fetch-site": "cross-site"}, follow_redirects=False)
+    assert other.post("/actions/snooze", data=form | {"days": "0"}).status_code == 403
+    assert conn.execute("SELECT snoozed_until FROM hub_actions WHERE key = 'us:k1'").fetchone()[0]  # still snoozed

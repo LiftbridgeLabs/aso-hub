@@ -10,7 +10,7 @@ from fastapi import Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import asobeast, db, keywords, metrics, overlay, settings, status, territories
+from . import asobeast, db, keywords, metrics, overlay, rules, settings, status, territories
 
 SOURCE_NAMES = {"asc": "App Store Connect", "asobeast": "AsoBeast", "play": "Google Play"}
 STORE_NAMES = {"app_store": "App Store", "google_play": "Google Play", "amazon": "Amazon Appstore"}
@@ -77,9 +77,11 @@ def all_actions(conn: sqlite3.Connection, cfg: settings.Settings, app_slug: str 
     items = []
     for row in conn.execute(sql, params):
         app_cfg = cfg.app(row["app_slug"])
-        items.append(dict(row) | {"source": "hub", "app_label": app_cfg.label if app_cfg else row["app_slug"]})
+        items.append(dict(row) | {"source": "hub", "app_label": app_cfg.label if app_cfg else row["app_slug"],
+                                  "snoozed": rules.snoozed(row)})
     items += keywords.asobeast_actions(conn, cfg, app_slug)
-    return sorted(items, key=lambda a: (PRIORITY_ORDER.get(a["priority"], 9), a["first_seen"]))
+    # Snoozed ones last.
+    return sorted(items, key=lambda a: (a["snoozed"], PRIORITY_ORDER.get(a["priority"], 9), a["first_seen"]))
 
 
 def freshness(conn: sqlite3.Connection, cfg: settings.Settings | None = None) -> list[dict]:
@@ -121,7 +123,7 @@ def app_groups(apps: list[settings.App]) -> list[dict]:
 def page(request: Request, name: str, cfg: settings.Settings, conn: sqlite3.Connection, code: int = 200,
          **context):
     """A signed-in page, with the app links and each source's freshness around it."""
-    todo = sum(1 for a in all_actions(conn, cfg) if a["kind"] == "do")
+    todo = sum(1 for a in all_actions(conn, cfg) if a["kind"] == "do" and not a["snoozed"])
     return templates.TemplateResponse(request, name, {
         "apps": cfg.apps, "app_groups": app_groups(cfg.apps), "sources": freshness(conn, cfg),
         "periods": metrics.PERIODS,

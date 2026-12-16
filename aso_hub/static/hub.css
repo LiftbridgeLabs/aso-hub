@@ -228,6 +228,8 @@ a.chip:hover { text-decoration: none; filter: brightness(0.97); }
 .action strong { font-size: 0.95rem; }
 .action .meta { color: var(--muted); font-size: 0.82rem; }
 .action p { margin: 6px 0 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.action form.snooze { margin: 8px 0 0; }
+.action form.snooze button { padding: 4px 10px; font-size: 0.8rem; }
 .action.fyi { background: var(--surface-2); border-color: transparent; }
 .empty { color: var(--muted); font-size: 0.9rem; margin: 0; }
 .actions-split { display: grid; gap: 0; }

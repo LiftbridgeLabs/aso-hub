@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager, closing
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from . import (
     amazon,
@@ -29,7 +30,7 @@ from . import (
 )
 from .access import AccessCheck
 from .guard import Guard, SignedIn, cloudflare_access
-from .ui import HERE, STORE_NAMES, all_actions, conn_and_config, money, num, page
+from .ui import HERE, STORE_NAMES, all_actions, conn_and_config, money, num, page, saved
 
 
 @asynccontextmanager
@@ -405,6 +406,28 @@ def actions_page(request: Request):
     with closing(conn):
         return page(request, "actions.html", cfg, conn, actions=all_actions(conn, cfg),
                      asobeast_web=cfg.asobeast_web_url)
+
+
+@app.post("/actions/snooze")
+async def snooze_action(request: Request):
+    """Snooze one of the hub's own to-dos for a week, or wake it (days=0)."""
+    form = await forms.read(request)
+    days = form.text("days")
+    if days not in ("0", str(rules.SNOOZE_DAYS)):
+        raise HTTPException(400, "Unknown snooze.")
+    back = form.text("back")
+    # Only a page of this hub: a path, never another site's address.
+    if not back.startswith("/") or back.startswith("//") or "\\" in back:
+        back = "/actions"
+
+    def run():
+        _, conn = conn_and_config()
+        with closing(conn):
+            if not rules.snooze(conn, form.text("rule"), form.text("app"), form.text("key"), int(days)):
+                return saved(back, "That to-do is already gone.")
+        return saved(back, "Woken." if days == "0" else f"Snoozed for {days} days.")
+
+    return await run_in_threadpool(run)
 
 
 @app.get("/reviews", response_class=HTMLResponse)

@@ -1,7 +1,7 @@
 """Post new to-dos to Discord, through the saved discord-webhook.
 
 Only "To do" items post; "Worth knowing" stays on the pages, and snoozed
-AsoBeast items stay quiet. Each item posts once: when it opens, and again only
+items (the hub's own and AsoBeast's) stay quiet. Each item posts once: when it opens, and again only
 if it resolves and comes back. The webhook URL is a credential, so it is never
 printed, not even in an error.
 """
@@ -9,7 +9,7 @@ import sqlite3
 
 import httpx
 
-from . import db, keywords
+from . import db, keywords, rules
 from .settings import Settings
 
 WEBHOOK_PREFIXES = ("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")
@@ -24,9 +24,9 @@ class NotifyError(Exception):
 def open_todos(conn: sqlite3.Connection, settings: Settings) -> list[dict]:
     """Every open to-do, hub and AsoBeast, with the key it is remembered by once posted."""
     out = []
-    rows = conn.execute("SELECT rule, app_slug, key, title, detail, priority, first_seen, link FROM hub_actions "
-                        "WHERE resolved_at IS NULL AND kind = 'do'").fetchall()
-    for r in rows:
+    rows = conn.execute("SELECT rule, app_slug, key, title, detail, priority, first_seen, link, snoozed_until "
+                        "FROM hub_actions WHERE resolved_at IS NULL AND kind = 'do'").fetchall()
+    for r in (r for r in rows if not rules.snoozed(r)):
         app = settings.app(r["app_slug"])
         out.append({"alert_key": f"hub:{r['rule']}:{r['app_slug']}:{r['key']}:{r['first_seen']}",
                     "priority": r["priority"], "title": r["title"], "detail": r["detail"],

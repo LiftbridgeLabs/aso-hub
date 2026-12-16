@@ -239,6 +239,22 @@ def findings(settings: Settings, conn: sqlite3.Connection) -> list[Finding]:
     return found
 
 
+SNOOZE_DAYS = 7
+
+
+def snooze(conn: sqlite3.Connection, rule: str, app_slug: str, key: str, days: int = SNOOZE_DAYS) -> bool:
+    """Quiet one of the hub's open actions for `days` days (0 wakes it). False if there's no such action."""
+    until = (_today() + dt.timedelta(days=days)).isoformat() if days else None
+    with conn:
+        cur = conn.execute("UPDATE hub_actions SET snoozed_until = ? WHERE rule = ? AND app_slug = ? AND key = ? "
+                           "AND resolved_at IS NULL", (until, rule, app_slug, key))
+    return cur.rowcount == 1
+
+
+def snoozed(row) -> bool:
+    return bool(row["snoozed_until"]) and row["snoozed_until"] > _today().isoformat()
+
+
 def evaluate(settings: Settings, conn: sqlite3.Connection) -> list[Finding]:
     """Open, refresh and resolve the hub's actions to match what fires now."""
     now = db.now()
@@ -253,6 +269,7 @@ def evaluate(settings: Settings, conn: sqlite3.Connection) -> list[Finding]:
                 "link = excluded.link, link_text = excluded.link_text, "
                 # A resolved action that fires again starts over.
                 "first_seen = CASE WHEN resolved_at IS NULL THEN first_seen ELSE excluded.first_seen END, "
+                "snoozed_until = CASE WHEN resolved_at IS NULL THEN snoozed_until ELSE NULL END, "
                 "resolved_at = NULL",
                 (f.rule, f.app_slug, f.key, f.title, f.detail, f.priority, f.kind, now, now, f.link, f.link_text))
         firing = {(f.rule, f.app_slug, f.key) for f in current}

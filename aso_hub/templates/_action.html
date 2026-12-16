@@ -3,9 +3,18 @@
     {% if a.kind == "do" %}<span class="badge {{ a.priority }}">{{ a.priority }}</span>{% endif %}
     <strong>{{ a.title }}</strong>
     <span class="meta">{{ a.app_label }} · since {{ a.first_seen | short_date }}
-      · {{ "AsoBeast" if a.source == "asobeast" else "hub rule" }}{% if a.snoozed %} · snoozed{% endif %}</span>
+      · {{ "AsoBeast" if a.source == "asobeast" else "hub rule" }}{% if a.snoozed %} · snoozed{% if a.snoozed_until %} until {{ a.snoozed_until | short_date }}{% endif %}{% endif %}</span>
   </div>
   <p>{{ a.detail }}</p>
   {% if a.source == "asobeast" %}<p><a href="{{ a.link }}" rel="noopener">Open AsoBeast to act on it, snooze or dismiss</a></p>
   {% elif a.link %}<p><a href="{{ a.link }}" rel="noopener">{{ a.link_text or "Open" }}</a></p>{% endif %}
+  {% if a.source == "hub" and a.kind == "do" %}
+  <form method="post" action="/actions/snooze" class="snooze">
+    <input type="hidden" name="rule" value="{{ a.rule }}">
+    <input type="hidden" name="app" value="{{ a.app_slug }}">
+    <input type="hidden" name="key" value="{{ a.key }}">
+    <input type="hidden" name="back" value="{{ path }}">
+    <button class="quiet" name="days" value="{{ 0 if a.snoozed else 7 }}">{{ "Wake it" if a.snoozed else "Snooze a week" }}</button>
+  </form>
+  {% endif %}
 </li>

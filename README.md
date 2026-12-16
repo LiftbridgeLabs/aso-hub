@@ -287,7 +287,10 @@ at once, so a failed pull leaves the last good day. Apps are matched by store id
 
 Switch rules on or off and change thresholds under Settings → Alerts. An action opens the first
 pull a rule fires, keeps its "since" date while it keeps firing, and resolves
-the first pull it doesn't.
+the first pull it doesn't. **Snooze a week** on one of the hub's own to-dos
+moves it to the end of the list, leaves it out of the menu's count and keeps it
+out of Discord for 7 days (**Wake it** undoes that). If it resolves and later
+fires again, it starts over unsnoozed. AsoBeast's items snooze in AsoBeast.
 
 To do:
 - A Google Play crash or ANR reported in the last 7 days (high if it hit 3+

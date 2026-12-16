@@ -116,3 +116,20 @@ def test_turning_a_rule_off_resolves_its_actions(cfg, conn):
     assert open_actions(conn)
     rules.evaluate(only(cfg), conn)
     assert not open_actions(conn)
+
+
+def test_a_snooze_ends_when_the_action_resolves(cfg, conn, monkeypatch):
+    cfg = only(cfg, "low_downloads")
+    key = ("low_downloads", "lumen-ios", "us")
+    sales_week(conn, 2)
+    rules.evaluate(cfg, conn)
+    assert rules.snooze(conn, *key)
+    rules.evaluate(cfg, conn)
+    assert open_actions(conn)[key]["snoozed_until"]  # still firing: still snoozed
+
+    conn.execute("UPDATE sales_rows SET value = 5")
+    rules.evaluate(cfg, conn)
+    assert not rules.snooze(conn, *key)  # resolved: nothing to snooze
+    conn.execute("UPDATE sales_rows SET value = 1")
+    rules.evaluate(cfg, conn)
+    assert open_actions(conn)[key]["snoozed_until"] is None  # back again: shows and posts again
