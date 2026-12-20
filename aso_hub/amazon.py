@@ -196,11 +196,9 @@ def save(conn: sqlite3.Connection, name: str, raw: bytes) -> dict:
     with conn:  # all or nothing
         if kind == "sales":
             # A day without sales has no row, so a sales file stands for the whole months it covers.
-            months = sorted({day[:7] for day in days})
-            for asin in asins:
-                for month in months:
-                    conn.execute("DELETE FROM amazon_rows WHERE asin = ? AND metric = 'downloads' AND date LIKE ?",
-                                 (asin, f"{month}-%"))
+            for asin, month in sorted({(asin, day[:7]) for asin, day in covered}):
+                conn.execute("DELETE FROM amazon_rows WHERE asin = ? AND metric = 'downloads' AND date LIKE ?",
+                             (asin, f"{month}-%"))
         for asin, day in covered:
             conn.execute(f"DELETE FROM amazon_rows WHERE asin = ? AND date = ? AND metric IN ({marks})",  # noqa: S608
                          (asin, day, *metrics))

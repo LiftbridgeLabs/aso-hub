@@ -208,6 +208,14 @@ def test_a_sales_file_counts_the_apps_downloads(conn):
     assert amazon.install_metric(conn, ASIN) == "downloads"
     amazon.save(conn, "sales (1).csv", SALES.replace("t4,12/13/26", "t4,12/12/26").encode())
     assert amazon.daily(conn, ASIN, "downloads") == {"2026-12-11": 2, "2026-12-12": 1, "2026-12-14": -1}
+    # One upload with two apps, each in its own month, replaces only those app-months.
+    row = "t9,{} 08:00:00 PST,Purchase,N,{},o,O,O,App,,,1,,Amazon.com,USD,0,0,Fire TV,US\n"
+    amazon.save(conn, "other.csv", (SALES_HEAD + row.format("11/02/26", "B0OTHER001")).encode())
+    amazon.save(conn, "two.csv", (SALES_HEAD + row.format("12/05/26", "B0OTHER001")
+                                  + row.format("11/20/26", ASIN)).encode())
+    assert amazon.daily(conn, "B0OTHER001", "downloads") == {"2026-11-02": 1, "2026-12-05": 1}
+    assert amazon.daily(conn, ASIN, "downloads") == {"2026-11-20": 1, "2026-12-11": 2, "2026-12-12": 1,
+                                                     "2026-12-14": -1}
     amazon.save(conn, "acq.csv", WITH_TOTALS.encode())
     assert amazon.install_metric(conn, ASIN) == "installs"
 
@@ -230,12 +238,14 @@ def test_downloads_from_sales_show_until_an_acquisition_file_is_in(hub):
     assert "7 days to Dec 14" in page and "Downloads 2" in page
     assert "Install events" not in page and "Devices with Beacon" not in page
     assert "Downloads come from Amazon's sales report" in page
-    # Days after the first sale with none are 0; days before it have no file yet.
-    assert "Dec 14 -1 – Dec 13 1 – Dec 12 0 – Dec 11 2 – Dec 10 – –" in page
+    # A sales file covers its whole month: a December day without a sale is 0.
+    assert "Dec 14 -1 – Dec 13 1 – Dec 12 0 – Dec 11 2 – Dec 10 0 –" in page
+    month = words(hub.get("/apps/beacon-amazon?days=30").text)
+    assert "30 days to Dec 14" in month and "Dec 1 0 – Nov 30 – –" in month  # November: no file
     assert "Downloads by Amazon store" in page and "Amazon.com 1" in page and "Amazon.ca 1" in page
     assert "Beacon Amazon Appstore 2 to Dec 14" in words(hub.get("/").text)
 
     upload(hub, WITH_TOTALS)
-    page = words(hub.get("/apps/beacon-amazon").text)
+    page = words(hub.get("/apps/beacon-amazon?days=7").text)  # the 30 days picked above stick, like in a browser
     assert "7 days to Dec 2" in page and "Installs 6" in page and "Devices with Beacon 122" in page
     assert "Downloads come from" not in page

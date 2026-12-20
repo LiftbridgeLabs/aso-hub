@@ -231,15 +231,16 @@ def amazon_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 
     get = {m: amazon.daily(conn, asin, m) for m in ("install_events", "current_installs", "dau", "mau")}
     get["installs"] = amazon.daily(conn, asin, source)
     from_sales = source == "downloads"
+    sales_months = {d[:7] for d in get["installs"]} if from_sales else set()
     end = end or engagement_end
     first = metrics.shift(end, -(days - 1))
     before = (metrics.shift(first, -days), metrics.shift(first, -1))
     rows = []
     for label, a, b in metrics.buckets(end, days):
         active = [v for d, v in get["dau"].items() if a <= d <= b]
-        # A sales file lists only days with sales, so a later day without one is 0, not missing.
+        # A sales file lists only days with sales, so in a month it covers a day without one is 0, not missing.
         has_installs = (any(a <= d <= b for d in get["installs"]) or
-                        (from_sales and bool(get["installs"]) and min(get["installs"]) <= b))
+                        (from_sales and any(a[:7] <= m <= b[:7] for m in sales_months)))
         rows.append({"label": label, "first": a, "last": b,
                      "installs": metrics.sum_range(get["installs"], a, b) if has_installs else None,
                      "install_events": metrics.sum_range(get["install_events"], a, b)
