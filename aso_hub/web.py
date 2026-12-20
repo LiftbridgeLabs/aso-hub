@@ -218,36 +218,43 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
 
 def amazon_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7) -> dict | None:
     """The Amazon files uploaded for one app, over the last `days` ending on the latest day
-    they cover. Active users are a level on each day: a week or month row shows their average."""
+    they cover. Active users are a level on each day: a week or month row shows their average.
+    Installs come from the acquisition files, or from the sales files' downloads until there are any."""
     if app_cfg.store != "amazon":
         return None
     asin = app_cfg.amazon_asin
-    end = amazon.latest_day(conn, asin, "installs")
+    source = amazon.install_metric(conn, asin)
+    end = amazon.latest_day(conn, asin, source)
     engagement_end = amazon.latest_day(conn, asin, "dau")
     if not end and not engagement_end:
         return {"empty": True}
-    get = {m: amazon.daily(conn, asin, m) for m in ("installs", "install_events", "current_installs", "dau", "mau")}
+    get = {m: amazon.daily(conn, asin, m) for m in ("install_events", "current_installs", "dau", "mau")}
+    get["installs"] = amazon.daily(conn, asin, source)
+    from_sales = source == "downloads"
     end = end or engagement_end
     first = metrics.shift(end, -(days - 1))
     before = (metrics.shift(first, -days), metrics.shift(first, -1))
     rows = []
     for label, a, b in metrics.buckets(end, days):
         active = [v for d, v in get["dau"].items() if a <= d <= b]
-        has_installs = any(a <= d <= b for d in get["installs"])
+        # A sales file lists only days with sales, so a later day without one is 0, not missing.
+        has_installs = (any(a <= d <= b for d in get["installs"]) or
+                        (from_sales and bool(get["installs"]) and min(get["installs"]) <= b))
         rows.append({"label": label, "first": a, "last": b,
                      "installs": metrics.sum_range(get["installs"], a, b) if has_installs else None,
-                     "install_events": metrics.sum_range(get["install_events"], a, b) if has_installs else None,
+                     "install_events": metrics.sum_range(get["install_events"], a, b)
+                     if has_installs and not from_sales else None,
                      "dau": sum(active) / len(active) if active else None})
     installs = metrics.sum_range(get["installs"], first, end)
     return {
         "empty": False, "end": end, "engagement_end": engagement_end, "rows": rows,
-        "has_installs": bool(get["installs"]),
+        "has_installs": bool(get["installs"]), "from_sales": from_sales,
         "installs_period": installs, "installs_change": installs - metrics.sum_range(get["installs"], *before),
         "install_events_period": metrics.sum_range(get["install_events"], first, end),
         "current_installs": get["current_installs"].get(end),
         "dau": get["dau"].get(engagement_end) if engagement_end else None,
         "mau": get["mau"].get(engagement_end) if engagement_end else None,
-        "stores": metrics.top_countries(amazon.by_store(conn, asin, "installs", first, end)),
+        "stores": metrics.top_countries(amazon.by_store(conn, asin, source, first, end)),
         "uploaded_at": amazon.last_upload(conn, asin),
     }
 

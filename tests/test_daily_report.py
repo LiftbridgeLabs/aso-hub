@@ -145,3 +145,12 @@ def test_an_amazon_app_lists_its_uploaded_installs(cfg, conn):
     assert beacon["downloads"] == [{"date": "2026-12-01", "value": 4}, {"date": "2026-12-02", "value": 0},
                                    {"date": "2026-12-03", "value": 2}]
     assert beacon["ranks"] == [] and "spike" not in beacon
+
+
+def test_an_amazon_app_uses_sales_downloads_until_there_are_installs(cfg, conn):
+    amazon.save(conn, "sales.csv", (
+        b"Transaction ID,Transaction Time,Transaction Type,ASIN,Item Type,Units,Marketplace\n"
+        b"t1,12/11/26 09:15:02 PST,Purchase,B0DEMO0001,App,1,Amazon.com\n"
+        b"t2,12/11/26 11:00:00 PST,Purchase,B0DEMO0001,App,1,Amazon.ca\n"))
+    beacon = next(a for a in daily_report.snapshot(conn, cfg)["apps"] if a["id"] == "beacon-amazon")
+    assert beacon["downloads"] == [{"date": "2026-12-11", "value": 2}]

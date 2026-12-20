@@ -19,6 +19,20 @@ WITH_TOTALS = HEAD + (f"12-01-2026,Fire TV,Amazon.com,{ASIN},Beacon,3,4,100\n"
                       f"12-02-2026,Fire TV,Amazon.com,{ASIN},Beacon,2,2,102\n"
                       f"12-02-2026,ALL,ALL,{ASIN},Beacon,2,2,122\n")
 
+# Amazon's sales report: one row per transaction. A free app's downloads are purchases at 0.
+SALES_HEAD = ("Transaction ID,Transaction Time,Transaction Type,Adjustment,ASIN,Vendor SKU,Title,Item Name,"
+              "Item Type,In-App Subscription Term,In-App Subscription Status,Units,Usage Time,Marketplace,"
+              "Marketplace Currency,Sales Price,Estimated Earning,Device Type,Country/Region Code\n")
+SALES = SALES_HEAD + (
+    f"t1,12/11/26 09:15:02 PST,Purchase,N,{ASIN},beacon,Beacon,Beacon,App,,,1,,Amazon.com,USD,0.00,0.00,Fire TV,US\n"
+    f"t2,12/11/26 23:40:10 EST,Purchase,N,{ASIN},beacon,Beacon,Beacon,App,,,1,,Amazon.ca,CAD,0.00,0.00,Fire TV,CA\n"
+    f"t3,12/12/26 10:00:00 PST,Purchase,N,B0DEMOGEMS,gems,Beacon,Gems,Consumable,,,5,,Amazon.com,USD,0.99,0.69,"
+    "Fire TV,US\n"
+    f"t4,12/13/26 08:00:00 PST,Purchase,N,{ASIN},beacon,Beacon,Beacon,App,,,1,,Amazon.com,USD,0.00,0.00,"
+    "Fire Tablet,US\n"
+    f"t5,12/14/26 08:00:00 PST,Refund,Y,{ASIN},beacon,Beacon,Beacon,App,,,1,,Amazon.com,USD,0.00,0.00,"
+    "Fire Tablet,US\n")
+
 
 def words(html: str) -> str:
     return " ".join(re.sub(r"<[^>]+>", " ", html).split())
@@ -100,7 +114,11 @@ def test_headers_dates_and_zip_files_amazon_might_send(conn):
     ("", "empty"),
     ("Review Date,Star Rating,Review Text,App ASIN\n12-01-2026,5,Great,B0DEMO0001\n", "reviews file"),
     ("Marketplace,Country/Region Code,Transaction Id,Units,Estimated Earnings\nAmazon.com,US,1,1,0.7\n",
-     "sales or earnings"),
+     "earnings or payments"),
+    (SALES_HEAD + "t1,12/11/26 09:15:02 PST,Purchase,N,not-an-asin,,Beacon,Beacon,App,,,1,,Amazon.com,USD,0,0,"
+     "Fire TV,US\n", "ASIN"),
+    (SALES_HEAD + "t1,12/41/26 09:15:02 PST,Purchase,N,B0DEMO0001,,Beacon,Beacon,App,,,1,,Amazon.com,USD,0,0,"
+     "Fire TV,US\n", "date"),
     ("Something,Else\n1,2\n", "doesn't recognize"),
     (HEAD, "no rows"),
     (HEAD + "13-45-2026,Fire TV,Amazon.com,B0DEMO0001,Beacon,1,1,1\n", "date"),
@@ -156,7 +174,7 @@ def test_a_wrong_or_missing_file_is_refused_on_the_page(hub):
 def test_an_amazon_app_with_no_files_says_how_to_get_them(hub):
     page = words(hub.get("/apps/beacon-amazon").text)
     assert "No Amazon files yet" in page and "Download Center" in page
-    assert "No Amazon installs file uploaded yet." in words(hub.get("/").text)
+    assert "No Amazon acquisition or sales file uploaded yet." in words(hub.get("/").text)
 
 
 def test_amazon_apps_are_added_by_asin(cfg, hub):
@@ -180,3 +198,44 @@ def test_the_side_menu_lists_amazon_under_the_apps_name(hub):
     beacon = html[html.index('<p><span class="icon s"'):]
     assert re.search(r"Beacon</span></p>\s*<a href=\"/apps/beacon-android\">Google Play</a>\s*"
                      r"<a href=\"/apps/beacon-amazon\">Amazon Appstore</a>", beacon)
+
+
+def test_a_sales_file_counts_the_apps_downloads(conn):
+    assert amazon.save(conn, "sales.csv", SALES.encode()) == {
+        "kind": "sales", "asins": [ASIN], "first": "2026-12-11", "last": "2026-12-14", "days": 3}
+    # The in-app item is left out; the refund takes a download back on its own day.
+    assert amazon.daily(conn, ASIN, "downloads") == {"2026-12-11": 2, "2026-12-13": 1, "2026-12-14": -1}
+    assert amazon.install_metric(conn, ASIN) == "downloads"
+    amazon.save(conn, "sales (1).csv", SALES.replace("t4,12/13/26", "t4,12/12/26").encode())
+    assert amazon.daily(conn, ASIN, "downloads") == {"2026-12-11": 2, "2026-12-12": 1, "2026-12-14": -1}
+    amazon.save(conn, "acq.csv", WITH_TOTALS.encode())
+    assert amazon.install_metric(conn, ASIN) == "installs"
+
+
+def test_sales_and_other_files_go_up_one_at_a_time(conn):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("sales.csv", SALES)
+        z.writestr("acquisition.csv", WITH_TOTALS)
+    with pytest.raises(amazon.FileError, match="one at a time"):
+        amazon.save(conn, "both.zip", buf.getvalue())
+
+
+def test_downloads_from_sales_show_until_an_acquisition_file_is_in(hub):
+    answer = upload(hub, SALES, "sales.csv")
+    assert "Read Amazon's sales file, Dec 11 to Dec 14, for Beacon." in unquote_plus(answer.headers["location"])
+    assert "sales.csv Sales Dec 11 to Dec 14 Beacon" in words(hub.get("/settings/connections").text)
+
+    page = words(hub.get("/apps/beacon-amazon").text)
+    assert "7 days to Dec 14" in page and "Downloads 2" in page
+    assert "Install events" not in page and "Devices with Beacon" not in page
+    assert "Downloads come from Amazon's sales report" in page
+    # Days after the first sale with none are 0; days before it have no file yet.
+    assert "Dec 14 -1 – Dec 13 1 – Dec 12 0 – Dec 11 2 – Dec 10 – –" in page
+    assert "Downloads by Amazon store" in page and "Amazon.com 1" in page and "Amazon.ca 1" in page
+    assert "Beacon Amazon Appstore 2 to Dec 14" in words(hub.get("/").text)
+
+    upload(hub, WITH_TOTALS)
+    page = words(hub.get("/apps/beacon-amazon").text)
+    assert "7 days to Dec 2" in page and "Installs 6" in page and "Devices with Beacon 122" in page
+    assert "Downloads come from" not in page

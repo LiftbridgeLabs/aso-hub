@@ -52,9 +52,13 @@ def _google_play(conn: sqlite3.Connection, app: App) -> list:
 
 def _amazon(conn: sqlite3.Connection, app: App) -> list:
     """Installs from the Amazon files uploaded so far (days behind, and only as fresh as the
-    last upload: the report shows the day, so an old file reads as old)."""
-    installs = amazon.daily(conn, app.amazon_asin, "installs") if app.amazon_asin else {}
-    end = amazon.latest_day(conn, app.amazon_asin, "installs") if installs else None
+    last upload: the report shows the day, so an old file reads as old). Until an acquisition
+    file is in, a sales file's downloads stand in."""
+    if not app.amazon_asin:
+        return []
+    source = amazon.install_metric(conn, app.amazon_asin)
+    installs = amazon.daily(conn, app.amazon_asin, source)
+    end = amazon.latest_day(conn, app.amazon_asin, source) if installs else None
     return _series(installs, end, min(installs)) if end else []
 
 

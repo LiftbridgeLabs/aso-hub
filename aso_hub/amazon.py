@@ -2,10 +2,14 @@
 
 Amazon offers no way to fetch installs or active users: the Developer Console's
 Download Center has them as one CSV a month (Reports → Download Center), about
-three days behind for installs and four for active users. The hub reads two:
+three days behind for installs and four for active users. The hub reads three:
 
 - Acquisition: daily installs (unique), install events and current user installs.
 - Engagement: daily, weekly and monthly active users.
+- Sales: one row per transaction. A free app's downloads show up as purchases, so
+  until an acquisition file is in, its units stand in for installs (see
+  `install_metric`). Amazon has been seen to leave a new app's acquisition report
+  empty while its sales report already lists the downloads.
 
 Each row is one day, device type (Fire TV, Fire Tablet) and Amazon store
 (Amazon.com, Amazon.co.uk, ...). Amazon lists "ALL" among the stores and device
@@ -31,6 +35,13 @@ KINDS = {
                  "Current User Installs": "current_installs"},
     "active users": {"Daily Active Users": "dau", "Weekly Active Users": "wau", "Monthly Active Users": "mau"},
 }
+# The sales file's columns (one row per transaction, not per day): the date is the
+# start of Transaction Time, "MM/DD/YY HH:MM:SS XST" in the store's own time zone.
+SALES = ("transactiontime", "asin", "units", "marketplace")
+# Transaction types that take a sale back; their units count against the day.
+TAKEN_BACK = ("refund", "cancel", "chargeback", "return", "reversal")
+# Item types that are in-app items, not the app (they carry their own ASIN).
+IN_APP = ("consumable", "entitlement", "subscription", "in-app", "iap")
 # Levels on a day, not counts over it: never added up across days.
 LEVELS = {"current_installs", "dau", "wau", "mau"}
 ASIN = re.compile(r"[A-Z0-9]{10}")
@@ -55,11 +66,15 @@ def _text(raw: bytes) -> str:
 
 
 def _date(text: str) -> str:
-    """Amazon's MM-DD-YYYY (also MM/DD/YYYY or YYYY-MM-DD) -> YYYY-MM-DD."""
+    """Amazon's MM-DD-YYYY (also MM/DD/YYYY, MM/DD/YY or YYYY-MM-DD, with any time after
+    it left off) -> YYYY-MM-DD."""
     text = (text or "").strip()
-    for pattern in ("%m-%d-%Y", "%m/%d/%Y", "%Y-%m-%d"):
+    day = text.split()[0] if text else ""
+    day = day.split("T")[0] if re.fullmatch(r"\d{4}-\d{2}-\d{2}T.*", day) else day
+    short = re.fullmatch(r"\d{1,2}[-/]\d{1,2}[-/]\d{2}", day)
+    for pattern in (("%m-%d-%y", "%m/%d/%y") if short else ("%m-%d-%Y", "%m/%d/%Y", "%Y-%m-%d")):
         try:
-            return dt.datetime.strptime(text, pattern).date().isoformat()
+            return dt.datetime.strptime(day, pattern).date().isoformat()
         except ValueError:
             continue
     raise FileError(f"A row has a date the hub can't read: “{text[:20]}”.")
@@ -107,15 +122,19 @@ def parse(raw: bytes) -> tuple[str, list[tuple[str, str, str, str, str, float]]]
         reader = csv.DictReader(io.StringIO(text))
         columns = {_key(h): h for h in reader.fieldnames or []}
         kind = next((k for k, metrics in KINDS.items() if all(_key(c) in columns for c in metrics)), None)
+        if kind is None and all(c in columns for c in SALES):
+            kinds.add("sales")
+            out += _sales_rows(reader, columns)
+            continue
         if kind is None:
             if any(w in " ".join(columns) for w in ("review", "rating", "star")):
-                raise FileError("That looks like a reviews file. The hub reads Amazon's acquisition (installs) and "
-                                "engagement (active users) files so far.")
-            if "transactionid" in columns or "estimatedearnings" in columns:
-                raise FileError("That's a sales or earnings file. The hub reads Amazon's acquisition (installs) "
-                                "and engagement (active users) files so far.")
-            raise FileError("The hub doesn't recognize that file. Choose an acquisition or engagement report from "
-                            "Amazon's Download Center.")
+                raise FileError("That looks like a reviews file. The hub reads Amazon's acquisition (installs), "
+                                "engagement (active users) and sales files so far.")
+            if "transactionid" in columns or "estimatedearnings" in columns or "estimatedearning" in columns:
+                raise FileError("That looks like an earnings or payments file. The hub reads Amazon's acquisition "
+                                "(installs), engagement (active users) and sales files so far.")
+            raise FileError("The hub doesn't recognize that file. Choose an acquisition, engagement or sales "
+                            "report from Amazon's Download Center.")
         need = ("date", "devicetype", "marketplace", "appasin")
         if not all(n in columns for n in need):
             raise FileError("That file is missing the Date, Device Type, Marketplace or App ASIN column.")
@@ -135,21 +154,53 @@ def parse(raw: bytes) -> tuple[str, list[tuple[str, str, str, str, str, float]]]
                     out.append((asin, day, ALL if store.upper() == ALL else store,
                                 ALL if device.upper() == ALL else device, metric, value))
     if len(kinds) > 1:
-        raise FileError("Upload the installs file and the active users file one at a time.")
+        raise FileError("Upload Amazon's files one at a time: installs, active users and sales each on their own.")
     if not out:
         raise FileError("That file has no rows yet.")
     return kinds.pop(), out
 
 
+def _sales_rows(reader: csv.DictReader, columns: dict[str, str]) -> list[tuple[str, str, str, str, str, float]]:
+    """A sales file's app downloads, one row per transaction: in-app items are left out,
+    and a refund or cancellation takes its units back."""
+    out = []
+    for row in reader:
+        if not any((v or "").strip() for v in row.values() if isinstance(v, str)):
+            continue  # a blank line
+        item = (row[columns["itemtype"]] or "").strip().lower() if "itemtype" in columns else ""
+        if any(w in item for w in IN_APP):
+            continue
+        units = _number(row[columns["units"]])
+        if units is None:
+            continue
+        asin = (row[columns["asin"]] or "").strip().upper()
+        if not ASIN.fullmatch(asin):
+            raise FileError(f"A row has an ASIN the hub can't read: “{asin[:20]}”.")
+        kind = (row[columns["transactiontype"]] or "").lower() if "transactiontype" in columns else ""
+        if any(w in kind for w in TAKEN_BACK):
+            units = -abs(units)
+        store = (row[columns["marketplace"]] or "").strip() or ALL
+        device = ((row[columns["devicetype"]] or "").strip() if "devicetype" in columns else "") or ALL
+        out.append((asin, _date(row[columns["transactiontime"]]), store, device, "downloads", units))
+    return out
+
+
 def save(conn: sqlite3.Connection, name: str, raw: bytes) -> dict:
     """Read one upload and keep its numbers, replacing the days it covers for its apps."""
     kind, rows = parse(raw)
-    metrics = tuple(KINDS[kind].values())
+    metrics = ("downloads",) if kind == "sales" else tuple(KINDS[kind].values())
     covered = sorted({(asin, day) for asin, day, *_ in rows})
     asins = sorted({asin for asin, _ in covered})
     days = sorted({day for _, day in covered})
     marks = ",".join("?" * len(metrics))
     with conn:  # all or nothing
+        if kind == "sales":
+            # A day without sales has no row, so a sales file stands for the whole months it covers.
+            months = sorted({day[:7] for day in days})
+            for asin in asins:
+                for month in months:
+                    conn.execute("DELETE FROM amazon_rows WHERE asin = ? AND metric = 'downloads' AND date LIKE ?",
+                                 (asin, f"{month}-%"))
         for asin, day in covered:
             conn.execute(f"DELETE FROM amazon_rows WHERE asin = ? AND date = ? AND metric IN ({marks})",  # noqa: S608
                          (asin, day, *metrics))
@@ -202,6 +253,12 @@ def by_store(conn: sqlite3.Connection, asin: str, metric: str, first: str, last:
     return sorted(((s, v) for s, v in totals.items() if v), key=lambda sv: (-sv[1], sv[0]))
 
 
+def install_metric(conn: sqlite3.Connection, asin: str) -> str:
+    """Where an app's installs come from: its acquisition files once there are any, else its
+    sales files (a free app's purchases are its downloads)."""
+    return "installs" if latest_day(conn, asin, "installs") else "downloads"
+
+
 def latest_day(conn: sqlite3.Connection, asin: str, metric: str) -> str | None:
     row = conn.execute("SELECT MAX(date) AS d FROM amazon_rows WHERE asin = ? AND metric = ?",
                        (asin, metric)).fetchone()
@@ -213,8 +270,8 @@ def uploads(conn: sqlite3.Connection, limit: int = 8) -> list[dict]:
     return [dict(r) for r in conn.execute("SELECT * FROM amazon_files ORDER BY id DESC LIMIT ?", (limit,))]
 
 
-def last_upload(conn: sqlite3.Connection, asin: str, kind: str = "installs") -> str | None:
-    """When a file with this app's numbers of this kind was last read."""
-    row = conn.execute("SELECT MAX(uploaded_at) AS at FROM amazon_files WHERE kind = ? AND ',' || asins || ',' LIKE ?",
-                       (kind, f"%,{asin},%")).fetchone()
+def last_upload(conn: sqlite3.Connection, asin: str) -> str | None:
+    """When a file with this app's numbers was last read."""
+    row = conn.execute("SELECT MAX(uploaded_at) AS at FROM amazon_files WHERE ',' || asins || ',' LIKE ?",
+                       (f"%,{asin},%",)).fetchone()
     return row["at"] if row else None

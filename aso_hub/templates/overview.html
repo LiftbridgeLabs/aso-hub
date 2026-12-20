@@ -60,7 +60,7 @@
         <td class="trend">{% with sp = f.spark, label = periods[days] %}{% include "_spark.html" %}{% endwith %}</td>
         {% else %}
         <td colspan="3" class="where wide"><small>{{ {"google_play": "No Google Play report files read yet.",
-          "amazon": "No Amazon installs file uploaded yet."}.get(r.app.store, "No App Store Connect data yet.") }}</small></td>
+          "amazon": "No Amazon acquisition or sales file uploaded yet."}.get(r.app.store, "No App Store Connect data yet.") }}</small></td>
         {% endif %}
         <td class="rating-col">{% if r.ratings and r.ratings.count %}{{ "%.2f" | format(r.ratings.average) }} <span class="stars">★</span>
           <small>{{ r.ratings.count | num }}</small>{% else %}<small>none yet</small>{% endif %}</td>

@@ -5,7 +5,8 @@
   <h2>No Amazon files yet</h2>
   <p>Amazon has no feed for installs, so they come from files you upload. In the Amazon Developer Console, open
     Reports → Download Center, download this month's acquisition report (installs), and the engagement report
-    (active users) if you want it. Then upload them under <a href="/settings/connections#amazon">Settings →
+    (active users) if you want it. If those are still empty, the sales report works too: a free app's downloads
+    show there as purchases. Then upload them under <a href="/settings/connections#amazon">Settings →
     Connections</a>.</p>
 </section>
 {% else %}
@@ -13,10 +14,12 @@
   <p class="section-label">{{ periods[days] }} to {{ z.end | short_date }}</p>
   <div class="tiles">
     {% if z.has_installs %}
-    <div class="tile"><div class="label">Installs</div><div class="value">{{ z.installs_period | num }}</div>
+    <div class="tile"><div class="label">{{ "Downloads" if z.from_sales else "Installs" }}</div><div class="value">{{ z.installs_period | num }}</div>
       {% set change = z.installs_change %}
       <div class="sub"><span class="chip {{ 'up' if change > 0 else 'down' if change < 0 else '' }}">
         {{ '▲ +' if change > 0 else '▼ −' if change < 0 else '' }}{{ change | abs | num }}</span> vs the {{ periods[days] }} before</div></div>
+    {% endif %}
+    {% if z.has_installs and not z.from_sales %}
     <div class="tile"><div class="label">Install events</div><div class="value">{{ z.install_events_period | num }}</div>
       <div class="sub">reinstalls included</div></div>
     <div class="tile"><div class="label">Devices with {{ app.name }}</div><div class="value">{{ z.current_installs | num }}</div>
@@ -28,7 +31,9 @@
   <p class="note">Numbers from the files uploaded under <a href="/settings/connections#amazon">Settings →
     Connections</a>{% if z.uploaded_at %}, the last on {{ z.uploaded_at | short_date }}{% endif %}. Amazon's files run
     three to four days behind and cover one month each: upload the new one now and then to keep this current.
-    Installs count devices installing for the first time; install events include reinstalls.</p>
+    {% if z.from_sales %}Downloads come from Amazon's sales report, where a free app's downloads show as purchases;
+    once an acquisition report is uploaded, installs come from it instead, with install events and devices.
+    {% else %}Installs count devices installing for the first time; install events include reinstalls.{% endif %}</p>
 </div>
 
 {% include "_charts.html" %}
@@ -37,11 +42,11 @@
   <div class="panel-head"><h2>{{ "Daily" if days <= 30 else "Weekly" if days <= 90 else "Monthly" }}</h2></div>
   <div class="scroll">
   <table>
-    <thead><tr><th>{{ "Day" if days <= 30 else "Week" if days <= 90 else "Month" }}</th><th>Installs</th>
-      <th>Install events</th><th>{{ "Active users" if days <= 30 else "Active users (daily average)" }}</th></tr></thead>
+    <thead><tr><th>{{ "Day" if days <= 30 else "Week" if days <= 90 else "Month" }}</th><th>{{ "Downloads" if z.from_sales else "Installs" }}</th>
+      {% if not z.from_sales %}<th>Install events</th>{% endif %}<th>{{ "Active users" if days <= 30 else "Active users (daily average)" }}</th></tr></thead>
     <tbody>
       {% for r in z.rows %}
-      <tr><td>{{ r.label }}</td><td>{{ r.installs | num }}</td><td>{{ r.install_events | num }}</td>
+      <tr><td>{{ r.label }}</td><td>{{ r.installs | num }}</td>{% if not z.from_sales %}<td>{{ r.install_events | num }}</td>{% endif %}
         <td>{{ r.dau | num }}</td></tr>
       {% endfor %}
     </tbody>
@@ -50,7 +55,9 @@
   <p class="note">A dash means no uploaded file covers those days yet.</p>
 </section>
 
-{% with c = z.stores, what = "installs", end = z.end, by = "Amazon store", by_many = "Amazon stores",
-   note = "Installs per Amazon store (Amazon.com, Amazon.co.uk and so on), as Amazon's acquisition report splits them." %}
+{% with c = z.stores, what = "downloads" if z.from_sales else "installs", end = z.end, by = "Amazon store",
+   by_many = "Amazon stores",
+   note = ("Downloads per Amazon store (Amazon.com, Amazon.ca and so on), from Amazon's sales report." if z.from_sales
+           else "Installs per Amazon store (Amazon.com, Amazon.co.uk and so on), as Amazon's acquisition report splits them.") %}
 {% include "_countries.html" %}{% endwith %}
 {% endif %}

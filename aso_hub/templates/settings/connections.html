@@ -64,7 +64,9 @@
   <div class="panel-head"><h2>Amazon Appstore</h2>{{ chip(amazon_files | length > 0, ("Last upload: " ~ (amazon_files[0].uploaded_at | short_date)) if amazon_files else "Nothing uploaded") }}</div>
   <p class="note">Amazon has no feed for installs, so the hub reads the files you download. In the Amazon Developer
     Console: Reports → Download Center, then this month's acquisition report (installs) and, if you want active users,
-    the engagement report. Upload each one here; uploading a newer copy of a month replaces it. Add the app under
+    the engagement report. If those are still empty, upload the sales report instead: a free app's downloads show
+    there as purchases, and they count as installs until an acquisition report is in. Upload each one here;
+    uploading a newer copy of a month replaces it. Add the app under
     <a href="/settings/apps">Apps</a> (Amazon Appstore) to see its numbers.</p>
   <form method="post" action="/settings/connections/amazon" enctype="multipart/form-data" class="fields-form">
     <label>Report file (.csv or .zip) <input type="file" name="file" accept=".csv,.zip" required></label>

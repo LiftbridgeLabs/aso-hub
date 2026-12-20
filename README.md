@@ -217,6 +217,7 @@ and links to this project. A failed pull shows a banner with the reason.
 | Android crash and ANR counts by version (weekly digest) | Play Developer Reporting API, `errorCountMetricSet:query` | Report counts per Pacific day and version code. Unlike rates, these come back for small apps. About a day behind; asking past Google's latest day is refused, so the digest stops there and says so. |
 | iOS crashes by version (weekly digest) | App Crashes analytics report | See "Weekly crash digest" for what Apple leaves out. |
 | Amazon installs, install events, devices | Acquisition report, uploaded (Developer Console → Reports → Download Center) | "Installs" is Daily Installs (unique); "devices" is Current User Installs on the latest day. One file a month, about 3 days behind. Per Amazon store (Amazon.com, Amazon.co.uk, ...), not per country. Where the file has Amazon's "ALL" total rows, totals use them; otherwise the stores and device types are added up. |
+| Amazon downloads (until an acquisition file is in) | Sales report, uploaded the same way | A free app's downloads show there as purchases: Units per transaction, dated by the day of Transaction Time in the store's time zone. In-app items are left out and refunds or cancellations count against their day. Once any acquisition file is uploaded for the app, its installs come from that instead. |
 | Amazon active users | Engagement report, uploaded the same way | Daily, weekly and monthly active users on the latest day; a week or month row shows the daily average. About 4 days behind. |
 
 **Google Play** is read with a Google Cloud service account that you add as a
@@ -230,7 +231,10 @@ two to open it to a new account. Enter the bucket name under Settings → Connec
 covers sales, earnings and subscriptions only), so the hub reads the monthly
 files you download: in the Amazon Developer Console, Reports → Download Center,
 the acquisition report (installs) and the engagement report (active users), as
-.csv or .zip. Add the app under Settings → Apps with store "Amazon Appstore" and
+.csv or .zip. Amazon can leave a new app's acquisition report empty for a while
+when its sales report already lists the downloads; the sales report can be
+uploaded too, and its downloads stand in for installs until an acquisition file
+is in. Add the app under Settings → Apps with store "Amazon Appstore" and
 its ASIN (the code after `/dp/` in its Amazon page address), then upload each
 file under Settings → Connections → Amazon Appstore. Amazon rewrites the current
 month every day; uploading a newer copy replaces the days it covers, so nothing
