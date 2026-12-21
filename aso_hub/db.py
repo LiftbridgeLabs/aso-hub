@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS hub_actions (
     link TEXT,       -- where to act on it, if somewhere other than the hub
     link_text TEXT,
     snoozed_until TEXT,  -- a day (YYYY-MM-DD): quiet and listed last until then
+    post TEXT,       -- "yes": posts to Discord though it's only worth knowing (to-dos always post)
     PRIMARY KEY (rule, app_slug, key)
 );
 
@@ -298,7 +299,8 @@ def _replace_view(conn: sqlite3.Connection, name: str, sql: str) -> None:
 
 def _add_columns(conn: sqlite3.Connection) -> None:
     """Columns added after the first release, for databases made before them."""
-    for table, columns in (("hub_actions", ("link", "link_text", "snoozed_until")), ("play_files", ("packages",))):
+    added = (("hub_actions", ("link", "link_text", "snoozed_until", "post")), ("play_files", ("packages",)))
+    for table, columns in added:
         have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
         for column in columns:
             if column not in have:

@@ -205,6 +205,7 @@ def test_play_reviews_merge_with_asobeast_and_star_only_ratings_need_no_reply(cf
     assert found["New 2★ review"].kind == "do" and "Lumen (Android), Oct 25, German, version 1.0 (21)" in \
         found["New 2★ review"].detail
     assert found["New 1★ rating"].kind == "fyi" and "stars only" in found["New 1★ rating"].detail
+    assert found["New 1★ rating"].post and not found["New 2★ review"].post  # the rating still posts to Discord
     conn.close()
 
     text = " ".join(TestClient(web.app).get("/reviews").text.split())

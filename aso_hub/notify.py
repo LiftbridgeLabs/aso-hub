@@ -1,6 +1,7 @@
 """Post new to-dos to Discord, through the saved discord-webhook.
 
-Only "To do" items post; "Worth knowing" stays on the pages, and snoozed
+Only "To do" items post, plus the few "Worth knowing" ones a rule marks to post
+(a poor stars-only rating); the rest stays on the pages, and snoozed
 items (the hub's own and AsoBeast's) stay quiet. Each item posts once: when it opens, and again only
 if it resolves and comes back. The webhook URL is a credential, so it is never
 printed, not even in an error.
@@ -22,15 +23,16 @@ class NotifyError(Exception):
 
 
 def open_todos(conn: sqlite3.Connection, settings: Settings) -> list[dict]:
-    """Every open to-do, hub and AsoBeast, with the key it is remembered by once posted."""
+    """Every open to-do, hub and AsoBeast, with the key it is remembered by once posted, and the
+    hub's worth-knowing items marked to post."""
     out = []
-    rows = conn.execute("SELECT rule, app_slug, key, title, detail, priority, first_seen, link, snoozed_until "
-                        "FROM hub_actions WHERE resolved_at IS NULL AND kind = 'do'").fetchall()
+    rows = conn.execute("SELECT rule, app_slug, key, title, detail, priority, first_seen, link, snoozed_until, kind "
+                        "FROM hub_actions WHERE resolved_at IS NULL AND (kind = 'do' OR post = 'yes')").fetchall()
     for r in (r for r in rows if not rules.snoozed(r)):
         app = settings.app(r["app_slug"])
         out.append({"alert_key": f"hub:{r['rule']}:{r['app_slug']}:{r['key']}:{r['first_seen']}",
                     "priority": r["priority"], "title": r["title"], "detail": r["detail"],
-                    "app_label": app.label if app else r["app_slug"], "link": r["link"]})
+                    "app_label": app.label if app else r["app_slug"], "link": r["link"], "kind": r["kind"]})
     for item in keywords.asobeast_actions(conn, settings):
         if not item["snoozed"] and item["kind"] == "do":
             # The link to AsoBeast is the same for every item, so the Actions page link covers it.
@@ -48,7 +50,8 @@ def _line(item: dict) -> str:
 
 
 def message(items: list[dict], hub_url: str = "http://localhost:8690") -> str:
-    noun = "to-do" if len(items) == 1 else "to-dos"
+    noun = "to-do" if all(i.get("kind", "do") == "do" for i in items) else "item"
+    noun += "" if len(items) == 1 else "s"
     return "\n".join([f"**ASO Hub: {len(items)} new {noun}**", *map(_line, items), f"<{hub_url}/actions>"])
 
 

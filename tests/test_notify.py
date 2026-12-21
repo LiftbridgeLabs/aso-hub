@@ -188,3 +188,24 @@ def test_snoozing_refuses_odd_requests(cfg, conn):
     other = TestClient(web.app, headers={"sec-fetch-site": "cross-site"}, follow_redirects=False)
     assert other.post("/actions/snooze", data=form | {"days": "0"}).status_code == 403
     assert conn.execute("SELECT snoozed_until FROM hub_actions WHERE key = 'us:k1'").fetchone()[0]  # still snoozed
+
+
+def test_a_poor_stars_only_rating_posts_though_its_only_worth_knowing(hooked, conn, monkeypatch):
+    from aso_hub import rules
+    monkeypatch.setattr(rules, "_today", lambda: dt.date(2026, 10, 28))
+    stars_only = [{"reviewId": f"r{n}", "userName": "Someone", "score": n, "title": None, "text": None,
+                   "territory": "SVK", "reviewedAt": "2026-10-27T05:00:00Z", "reply": None} for n in (1, 5)]
+    with conn:
+        db.save_snapshot(conn, "2026-10-28", "reviews", "lumen-ios", {"reviews": stars_only, "total": 2})
+    only_reviews = dataclasses.replace(
+        hooked, rules={n: r | {"enabled": n == "new_review"} for n, r in hooked.rules.items()})
+    rules.evaluate(only_reviews, conn)
+    discord = FakeDiscord()
+    assert notify.send(conn, only_reviews, httpx.MockTransport(discord)) == "posted 1 new to-do"
+    [post] = discord.posts
+    assert post["content"].startswith("**ASO Hub: 1 new item**")
+    assert "New 1★ rating" in post["content"] and "Slovakia" in post["content"]
+    assert "5★" not in post["content"]
+    # Still only worth knowing: no to-do count, and it posts once.
+    assert conn.execute("SELECT kind FROM hub_actions WHERE key = 'r1'").fetchone()["kind"] == "fyi"
+    assert notify.send(conn, only_reviews, httpx.MockTransport(discord)) == "no new to-dos"

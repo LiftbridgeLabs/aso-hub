@@ -35,6 +35,8 @@ class Finding:
     kind: str = "do"
     link: str | None = None  # where to act on it, if somewhere other than the hub
     link_text: str | None = None
+    # Post it to Discord even though it's only worth knowing (to-dos always post).
+    post: bool = False
 
 
 def _fmt(n: float) -> str:
@@ -175,9 +177,10 @@ def new_review(conn: sqlite3.Connection, app: App, cfg: dict, settings: Settings
         where += [f"version {r['version']}"] if r.get("version") else []
         head = ", ".join([app.label, metrics.short_date(r["reviewedAt"]), *where])
         if not asobeast.has_words(r):
+            # Nothing to reply to, so not a to-do; a poor one still posts to Discord.
             found.append(Finding("new_review", app.slug, r["reviewId"], f"New {r['score']}★ rating",
                                  f"{head}: stars only, no written review, so there's nothing to reply to.",
-                                 "low", "fyi"))
+                                 "low", "fyi", post=r["score"] <= reply_at))
             continue
         head += f": {quote}"
         if r["score"] <= reply_at:
@@ -263,15 +266,16 @@ def evaluate(settings: Settings, conn: sqlite3.Connection) -> list[Finding]:
         for f in current:
             conn.execute(
                 "INSERT INTO hub_actions (rule, app_slug, key, title, detail, priority, kind, first_seen, last_seen, "
-                "link, link_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "link, link_text, post) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT (rule, app_slug, key) DO UPDATE SET title = excluded.title, detail = excluded.detail, "
                 "priority = excluded.priority, kind = excluded.kind, last_seen = excluded.last_seen, "
-                "link = excluded.link, link_text = excluded.link_text, "
+                "link = excluded.link, link_text = excluded.link_text, post = excluded.post, "
                 # A resolved action that fires again starts over.
                 "first_seen = CASE WHEN resolved_at IS NULL THEN first_seen ELSE excluded.first_seen END, "
                 "snoozed_until = CASE WHEN resolved_at IS NULL THEN snoozed_until ELSE NULL END, "
                 "resolved_at = NULL",
-                (f.rule, f.app_slug, f.key, f.title, f.detail, f.priority, f.kind, now, now, f.link, f.link_text))
+                (f.rule, f.app_slug, f.key, f.title, f.detail, f.priority, f.kind, now, now, f.link, f.link_text,
+                 "yes" if f.post else None))
         firing = {(f.rule, f.app_slug, f.key) for f in current}
         for row in conn.execute("SELECT rule, app_slug, key FROM hub_actions WHERE resolved_at IS NULL").fetchall():
             if (row["rule"], row["app_slug"], row["key"]) not in firing:

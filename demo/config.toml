@@ -107,7 +107,9 @@ from_top = 50
 whole_app = 3
 
 # A new rating or review arrives. A review of `reply_at_or_below` stars or fewer is
-# a to-do (worth a reply); better ones are only listed under "Worth knowing".
+# a to-do (worth a reply); better ones are only listed under "Worth knowing". A
+# stars-only rating has nothing to reply to, so it's worth knowing too, but one of
+# `reply_at_or_below` stars or fewer still posts to Discord.
 [rules.new_review]
 enabled = true
 reply_at_or_below = 3

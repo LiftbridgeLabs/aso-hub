@@ -188,6 +188,7 @@ old stylesheet.
   one country's store; its copy adds reviewer names, drafts and replied marks,
   and any review only it has stays. Only poor written reviews (3 stars or fewer, `reply_at_or_below` in config.toml) are
   marked as worth a reply, and only those become to-dos; better ones show under "Worth knowing".
+  A poor stars-only rating is worth knowing too (nothing to reply to), but it still posts to Discord.
 - **Actions**: "To do" (things to act on: hub rules and AsoBeast's Action
   Center, with a link to AsoBeast to snooze or dismiss) and "Worth knowing"
   (nothing to do about it directly, like low downloads).
@@ -319,7 +320,9 @@ Worth knowing:
 **Discord:** after each pull, new to-dos (hub rules and open AsoBeast items)
 post to the "New to-dos" Discord webhook (one message, or more if
 it runs past Discord's length limit), with a link to the Actions page. Each
-posts once, and again only if it resolves and comes back. "Worth knowing" and snoozed AsoBeast items don't post. A failed
+posts once, and again only if it resolves and comes back. "Worth knowing" items and snoozed to-dos don't post,
+except a new stars-only rating of 3 stars or fewer (`reply_at_or_below`), so a poor rating from any country
+still reaches you. A failed
 post is retried on the next pull. With no webhook saved, nothing posts.
 
 ## Weekly crash digest
