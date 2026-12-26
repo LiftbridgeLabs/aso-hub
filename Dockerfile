@@ -1,5 +1,5 @@
 # Pinned to an exact image, like requirements.txt; Dependabot proposes updates.
-FROM python:3.13-slim@sha256:8d9d0b8bcf6506481eae4907c18f5e3e7902e629f5f6d684f9e7c32e85e3ddf0
+FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
 
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="ASO Hub" \

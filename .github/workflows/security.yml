@@ -64,6 +64,17 @@ jobs:
       - name: Scan
         run: ./osv-scanner scan source --lockfile requirements.txt
 
+  # What the image contains, Debian packages included (the jobs above read only
+  # requirements.txt): a fresh build on a release, weekly and when the Dockerfile
+  # changes, and the published image weekly. Sends its own Discord alert.
+  image:
+    uses: LiftbridgeLabs/.github/.github/workflows/security-scan.yml@4e717030c482dbb1fa7b67f14c40160a39af7a9e # main, 2026-12-22
+    with:
+      dockerfiles: "Dockerfile"
+      docker-images: "liftbridgelabs/aso-hub:latest"
+    secrets:
+      DISCORD_WEBHOOK: ${{ secrets.ALERTS_DISCORD_WEBHOOK }}
+
   alert:
     needs: [secrets, pip-audit, osv]
     if: failure() && github.event_name != 'pull_request'

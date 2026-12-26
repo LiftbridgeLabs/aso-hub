@@ -390,7 +390,8 @@ To look around with made-up numbers (as in the screenshots):
 ## Checks
 
 - `security.yml`: gitleaks over the full history, pip-audit and OSV-Scanner on
-  `requirements.txt`, on every push and weekly.
+  `requirements.txt`, on every push and weekly. The image itself is scanned too,
+  Debian packages included: weekly, on a release and when the `Dockerfile` changes.
 - `tests.yml`: ruff and pytest on every push.
 - `release.yml`: a version tag builds, starts and publishes the image, after the
   tests and scans pass.
