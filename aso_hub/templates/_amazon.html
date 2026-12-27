@@ -16,8 +16,8 @@
     {% if z.has_installs %}
     <div class="tile"><div class="label">{{ "Downloads" if z.from_sales else "Installs" }}</div><div class="value">{{ z.installs_period | num }}</div>
       {% set change = z.installs_change %}
-      <div class="sub"><span class="chip {{ 'up' if change > 0 else 'down' if change < 0 else '' }}">
-        {{ '▲ +' if change > 0 else '▼ −' if change < 0 else '' }}{{ change | abs | num }}</span> vs {{ before(days) }}</div></div>
+      <div class="sub">{% if change is none %}no uploaded file covers this day{% else %}<span class="chip {{ 'up' if change > 0 else 'down' if change < 0 else '' }}">
+        {{ '▲ +' if change > 0 else '▼ −' if change < 0 else '' }}{{ change | abs | num }}</span> vs {{ before(days) }}{% endif %}</div></div>
     {% endif %}
     {% if z.has_installs and not z.from_sales %}
     <div class="tile"><div class="label">Install events</div><div class="value">{{ z.install_events_period | num }}</div>

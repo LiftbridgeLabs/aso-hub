@@ -5,18 +5,18 @@
   {{- '▲ +' if change > 0 else '▼ −' if change < 0 else '' }}{{ change | abs | num }}</span>
 {%- endmacro %}
 {# A heading that sorts the table by its column; tapping the current one flips the order. #}
-{% macro sort_head(key, label, cls="") -%}
+{% macro sort_head(key, label, cls="", picked=on) -%}
 {%- set on = sort.lstrip("-") == key -%}
 {%- set low_first = (key == "name") != sort.startswith("-") -%}
 <th{% if cls %} class="{{ cls }}"{% endif %}{% if on %} aria-sort="{{ 'ascending' if low_first else 'descending' }}"{% endif %}>
   <a class="sort{{ ' on' if on }}" data-sort="{{ key }}" data-label="{{ label }}"
-    href="?sort={{ ('' if sort.startswith('-') else '-') ~ key if on else key }}">
+    href="?sort={{ ('' if sort.startswith('-') else '-') ~ key if on else key }}{% if picked %}&amp;days=1&amp;day={{ picked }}{% endif %}">
   {{- label }}{% if on %} <span aria-hidden="true">{{ '▲' if low_first else '▼' }}</span>{% endif %}</a></th>
 {%- endmacro %}
 {% block content %}
 <div class="head">
   <h1>Overview</h1>
-  {% include "_periods.html" %}
+  {% with all_apps = true %}{% include "_periods.html" %}{% endwith %}
 </div>
 {% if not rows %}
 <section class="panel">
@@ -28,16 +28,16 @@
 
 {% set t = totals %}
 <div class="tiles totals">
-  <div class="tile"><div class="label">Downloads, {{ periods[days] }}</div>
+  <div class="tile"><div class="label">Downloads, {{ on | short_date if on else periods[days] }}</div>
     <div class="value">{{ t.downloads | num }}</div>
     <div class="sub">{% if t.figures %}{{ change_chip(t.change) }} vs {{ before(days) }}{% else %}no store numbers yet{% endif %}</div></div>
-  <div class="tile"><div class="label">App Store proceeds, {{ periods[days] }}</div>
+  <div class="tile"><div class="label">App Store proceeds, {{ on | short_date if on else periods[days] }}</div>
     <div class="value">{{ t.proceeds | money }}</div>
     <div class="sub">from Apple's analytics</div></div>
   <a class="tile" href="/actions"><div class="label">To do</div>
     <div class="value">{{ todo_count }}</div>
     <div class="sub">{{ t.fyi }} worth knowing</div></a>
-  <a class="tile" href="/reviews"><div class="label">New reviews, {{ "since yesterday" if days == 1 else periods[days] }}</div>
+  <a class="tile" href="/reviews"><div class="label">New reviews, {{ on | short_date if on else "since yesterday" if days == 1 else periods[days] }}</div>
     <div class="value">{{ t.reviews | num }}</div>
     <div class="sub">{% if t.waiting %}{{ t.waiting }} waiting for a reply{% else %}none waiting for a reply{% endif %}</div></a>
 </div>
@@ -52,15 +52,16 @@
       <tr data-name="{{ r.name_rank }}" data-downloads="{{ f.value if f else '' }}"
         data-change="{{ f.change if f else '' }}" data-todo="{{ r.todo }}"
         data-rating="{{ r.ratings.average if r.ratings and r.ratings.count else '' }}">
-        <td><a class="app-cell" href="/apps/{{ r.app.slug }}?days={{ days }}">{{ icon(r.app, details, "m") }}
+        <td><a class="app-cell" href="/apps/{{ r.app.slug }}?days={{ days }}{% if on %}&amp;day={{ on }}{% endif %}">{{ icon(r.app, details, "m") }}
           <span class="name"><strong>{{ r.app.name }}</strong><small>{{ store_names[r.app.store] }}</small></span></a></td>
         {% if f %}
         <td><span class="big">{{ f.value | num }}</span><small>{{ 'on' if days == 1 else 'to' }} {{ f.end | short_date }}</small></td>
         <td>{{ change_chip(f.change) }}</td>
         {% if days > 1 %}<td class="trend">{% with sp = f.spark, label = periods[days] %}{% include "_spark.html" %}{% endwith %}</td>{% endif %}
         {% else %}
-        <td colspan="{{ 3 if days > 1 else 2 }}" class="where wide"><small>{{ {"google_play": "No Google Play report files read yet.",
-          "amazon": "No Amazon acquisition or sales file uploaded yet."}.get(r.app.store, "No App Store Connect data yet.") }}</small></td>
+        <td colspan="{{ 3 if days > 1 else 2 }}" class="where wide"><small>{% if on and r.numbers %}
+          {{- "No uploaded file covers " if r.app.store == "amazon" else "Not reported yet for " }}{{ on | short_date }}{% else %}{{ {"google_play": "No Google Play report files read yet.",
+          "amazon": "No Amazon acquisition or sales file uploaded yet."}.get(r.app.store, "No App Store Connect data yet.") }}{% endif %}</small></td>
         {% endif %}
         <td class="rating-col">{% if r.ratings and r.ratings.count %}{{ "%.2f" | format(r.ratings.average) }} <span class="stars">★</span>
           <small>{{ r.ratings.count | num }}</small>{% else %}<small>none yet</small>{% endif %}</td>
@@ -72,7 +73,7 @@
   </table>
   </div>
 </section>
-<p class="note">{% if days == 1 %}Each row is the latest day its store has reported, so the days can differ. {% endif %}Google Play rows count installs by new users and run a few days behind the App Store{% if rows | selectattr("app.store", "equalto", "amazon") | list %};
+<p class="note">{% if on %}Every row is {{ on | short_date }}. {% elif days == 1 %}Each row is the latest day its store has reported, so the days can differ. {% endif %}Google Play rows count installs by new users and run a few days behind the App Store{% if rows | selectattr("app.store", "equalto", "amazon") | list %};
   Amazon rows reach as far as the last file uploaded{% endif %}. Proceeds, keywords, search, countries and daily numbers
   are on each app's page.</p>
 {% endif %}

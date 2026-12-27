@@ -18,6 +18,13 @@ def page(cfg):
     return TestClient(web.app)
 
 
+def add_play_day(conn, day: str, installs: float) -> None:
+    with conn:
+        conn.execute("INSERT INTO play_rows (file, package, date, territory, metric, value) "
+                     "VALUES ('f', ?, ?, '', ?, ?)",
+                     ("com.example.lumen", day, "user_installs", installs))
+
+
 def words(html: str) -> str:
     """A page's text without its tags, one space between words."""
     return " ".join(re.sub(r"<[^>]+>", " ", html).split())
@@ -103,6 +110,82 @@ def test_one_day_shows_the_latest_day_against_the_day_before(cfg, page):
     app_page = words(page.get("/apps/lumen-ios").text)
     assert "5 ▲ +2 vs the day before" in app_page and "Oct 27 · 1 country" in app_page
     assert "Oct 26" not in app_page
+
+
+def links(html: str) -> dict[str, str]:
+    """The 1 day arrows on a page: what each says -> where it goes."""
+    nav = html[html.index('<nav class="steps"'):]
+    return {label: href.replace("&amp;", "&") for href, label in
+            re.findall(r'<a href="([^"]+)"\s+aria-label="([^"]+)"', nav[:nav.index("</nav>")])}
+
+
+def test_arrows_step_one_day_at_a_time(cfg, page):
+    conn = db.connect(cfg.database_path)
+    for day, units in (("2026-10-25", 3), ("2026-10-26", 4), ("2026-10-27", 9)):
+        add_sales_day(conn, day, {(LUMEN, "US", "iPhone", "first_time_units"): units})
+    add_play_day(conn, "2026-10-24", 2)
+    add_play_day(conn, "2026-10-25", 6)
+    conn.close()
+    assert '<nav class="steps"' not in page.get("/?days=7").text
+
+    home = page.get("/?days=1").text
+    assert "‹ Latest day ›" in words(home)
+    assert links(home) == {"Day before, Mon, Oct 26": "?days=1&day=2026-10-26"}
+    assert "Lumen Google Play 6 on Oct 25" in words(home)  # each store's own latest day
+
+    home = page.get("/?days=1&day=2026-10-26").text
+    assert "‹ Mon, Oct 26 ›" in words(home) and "Downloads, Oct 26 4 ▲ +1 vs the day before" in words(home)
+    assert "Lumen Google Play Not reported yet for Oct 26" in words(home)
+    assert links(home) == {"Day before, Sun, Oct 25": "?days=1&day=2026-10-25", "Latest day": "?days=1"}
+    assert '/apps/lumen-ios?days=1&amp;day=2026-10-26"' in home  # an app opens on the same day
+    assert 'href="?sort=-name&amp;days=1&amp;day=2026-10-26"' in home
+
+    home = page.get("/?days=1&day=2026-10-25").text
+    assert "Downloads, Oct 25 9" in words(home)  # 3 on the App Store and 6 on Google Play
+    assert links(home)["Day after, Mon, Oct 26"] == "?days=1&day=2026-10-26"
+    # The first day with any numbers is as far back as the arrows go.
+    assert list(links(page.get("/?days=1&day=2026-10-24").text)) == ["Day after, Sun, Oct 25"]
+
+
+def test_arrows_on_an_app_page_follow_its_own_days(cfg, page):
+    conn = db.connect(cfg.database_path)
+    for day, units in (("2026-10-25", 3), ("2026-10-26", 4), ("2026-10-27", 9)):
+        add_sales_day(conn, day, {(LUMEN, "US", "iPhone", "first_time_units"): units})
+    add_analytics(conn, LUMEN, metrics.DISCOVERY, "2026-10-27", {
+        ("2026-10-26", "US", "iPhone", "impressions"): (500, 400)})
+    add_play_day(conn, "2026-10-24", 2)
+    add_play_day(conn, "2026-10-25", 6)
+    conn.close()
+    app_page = page.get("/apps/lumen-ios?days=1").text
+    assert "‹ Tue, Oct 27 ›" in words(app_page) and "Downloads, on Oct 27 9" in words(app_page)
+    app_page = page.get("/apps/lumen-ios?days=1&day=2026-10-26").text
+    assert "Funnel, Oct 26 Impressions 500" in words(app_page) and "Downloads, on Oct 26 4" in words(app_page)
+    # Oct 25 is from before the hub's first analytics: unknown, not 0.
+    app_page = words(page.get("/apps/lumen-ios?days=1&day=2026-10-25").text)
+    assert "Downloads, on Oct 25 3" in app_page and "start Oct 26" in app_page and "Funnel" not in app_page
+    # Google Play has nothing for Oct 27 yet: its page stays on its latest day.
+    assert "‹ Sun, Oct 25 ›" in words(page.get("/apps/lumen-android?days=1&day=2026-10-27").text)
+    assert "Installs (new users) 2" in words(page.get("/apps/lumen-android?days=1&day=2026-10-24").text)
+
+
+@pytest.mark.parametrize("day", ["", "nope", "2026-13-40", "0001-01-01", "2030-01-01", "2026-10-27"])
+def test_a_day_with_nothing_later_shows_the_latest(cfg, page, day):
+    conn = db.connect(cfg.database_path)
+    add_sales_day(conn, "2026-10-26", {(LUMEN, "US", "iPhone", "first_time_units"): 1})
+    add_sales_day(conn, "2026-10-27", {(LUMEN, "US", "iPhone", "first_time_units"): 5})
+    conn.close()
+    assert "‹ Latest day ›" in words(page.get(f"/?days=1&day={day}").text)
+    assert "Downloads, on Oct 27 5" in words(page.get(f"/apps/lumen-ios?days=1&day={day}").text)
+
+
+def test_a_picked_day_counts_only_its_own_reviews(cfg, page, monkeypatch):
+    conn = db.connect(cfg.database_path)
+    for day in ("2026-10-25", "2026-10-26", "2026-10-27"):
+        add_sales_day(conn, day, {(LUMEN, "US", "iPhone", "first_time_units"): 1})
+    conn.close()
+    reviews = [{"reviewedAt": f"2026-10-{d}T12:00:00Z", "wants_reply": False} for d in (25, 26, 26, 27)]
+    monkeypatch.setattr(web.keywords, "all_reviews", lambda *a: {"reviews": reviews})
+    assert "New reviews, Oct 26 2" in words(page.get("/?days=1&day=2026-10-26").text)
 
 
 def test_one_day_of_reviews_starts_yesterday(cfg, page, monkeypatch):

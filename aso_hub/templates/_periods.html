@@ -1,6 +1,19 @@
+<div class="range">
+{% if step %}
+{# The 1 day range's arrows: a day back, a day forward. #}
+<nav class="steps" aria-label="Day">
+  {% if step.earlier %}<a href="?days=1&amp;day={{ step.earlier }}" aria-label="Day before, {{ step.earlier | weekday_date }}">‹</a>
+  {% else %}<span class="off" aria-hidden="true">‹</span>{% endif %}
+  <strong>{{ "Latest day" if step.latest and all_apps else step.day | weekday_date }}</strong>
+  {% if step.later is not none %}<a href="?days=1{% if step.later %}&amp;day={{ step.later }}{% endif %}"
+    aria-label="{{ "Day after, " ~ (step.later | weekday_date) if step.later else "Latest day" }}">›</a>
+  {% else %}<span class="off" aria-hidden="true">›</span>{% endif %}
+</nav>
+{% endif %}
 <nav class="periods" aria-label="Time range">
   {% for value, name in periods.items() %}
-    {% if value == days %}<span aria-current="page">{{ name }}</span>
-    {% else %}<a href="?days={{ value }}">{{ name }}</a>{% endif %}
+    {% if value == days and (not step or step.latest) %}<span aria-current="page">{{ name }}</span>
+    {% else %}<a href="?days={{ value }}"{% if value == days %} aria-current="true" title="Back to the latest day"{% endif %}>{{ name }}</a>{% endif %}
   {% endfor %}
 </nav>
+</div>

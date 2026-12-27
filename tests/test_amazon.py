@@ -245,6 +245,10 @@ def test_downloads_from_sales_show_until_an_acquisition_file_is_in(hub):
     assert "Downloads by Amazon store" in page and "Amazon.com 1" in page and "Amazon.ca 1" in page
     assert "Beacon Amazon Appstore 2 to Dec 14" in words(hub.get("/").text)
 
+    # November has no file: a day picked there is unknown, not 0.
+    assert "Downloads – no uploaded file covers this day" in words(
+        hub.get("/apps/beacon-amazon?days=1&day=2026-11-30").text)
+
     upload(hub, WITH_TOTALS)
     page = words(hub.get("/apps/beacon-amazon?days=7").text)  # the 30 days picked above stick, like in a browser
     assert "7 days to Dec 2" in page and "Installs 6" in page and "Devices with Beacon 122" in page

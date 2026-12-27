@@ -48,6 +48,21 @@ def before(days: int) -> str:
     return "the day before" if days == 1 else f"the {PERIODS[days]} before"
 
 
+def up_to(end: str | None, on: str | None) -> str | None:
+    """The last day to show: `on` when a day was picked, but never past `end`, the last one reported."""
+    return min(end, on) if end and on else end
+
+
+def steps(on: str | None, first: str, newest: str) -> dict:
+    """The arrows of the 1 day range: the day shown, and the days before and after it.
+    `later` is "" when the next step is the latest day, which has no date in its address."""
+    shown = on if on and on < newest else newest
+    after = shift(shown, 1)
+    return {"day": shown, "latest": shown == newest,
+            "earlier": shift(shown, -1) if shown > first else None,
+            "later": None if shown == newest else "" if after >= newest else max(after, first)}
+
+
 def buckets(end: str, days: int) -> list[tuple[str, str, str]]:
     """Table rows for a period ending on `end`, newest first, as (label, first day,
     last day): one row a day up to 30 days, a week for 3 months, a month for a year."""
@@ -215,6 +230,11 @@ def first_analytics_day(conn: sqlite3.Connection, apple_id: str, report: str = D
     row = conn.execute("SELECT MIN(date) AS d FROM asc_current WHERE app_id = ? AND report = ?",
                        (apple_id, report)).fetchone()
     return row["d"]
+
+
+def weekday_date(text: str) -> str:
+    """'2026-10-27' -> 'Tue, Oct 27'."""
+    return f"{day(text):%a}, {short_date(text)}"
 
 
 def short_date(text: str | None) -> str:

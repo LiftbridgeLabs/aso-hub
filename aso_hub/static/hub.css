@@ -152,12 +152,24 @@ small { font-size: 0.8rem; }
 .jump { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -8px 0 20px; font-size: 0.9rem; }
 
 /* Time range: a segmented switch. */
+.range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.steps { display: inline-flex; align-items: center; gap: 4px; font-size: 0.9rem; }
+.steps strong { min-width: 6.6em; text-align: center; font-weight: 600; }
+.steps a, .steps .off { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px;
+  background: var(--surface-2); color: var(--text); font-size: 1.3rem; line-height: 1; padding-bottom: 3px; }
+.steps a:hover { text-decoration: none; color: var(--accent); }
+.steps .off { opacity: 0.35; }
 .periods { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: 10px; }
 .periods a, .periods span { padding: 5px 12px; border-radius: 7px; font-size: 0.85rem; font-weight: 500; color: var(--muted); }
 .periods a:hover { color: var(--text); text-decoration: none; }
 .periods [aria-current] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 /* On a phone the ranges sit in two even rows. */
-@media (max-width: 600px) { .periods { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; text-align: center; } }
+@media (max-width: 600px) {
+  .range, .steps { width: 100%; }
+  .steps { justify-content: space-between; }
+  .steps a, .steps .off { width: 44px; height: 40px; }
+  .periods { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; text-align: center; }
+}
 
 /* Panels */
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);

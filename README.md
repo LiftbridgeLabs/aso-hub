@@ -148,6 +148,8 @@ mounts and their variables to it. Keep `./data` until you've checked the new one
 Every page takes a time range: 1 day, 7 days, 14 days, 30 days, 3 months or 12 months
 (`?days=1|7|14|30|90|365`), compared with the range before it. 1 day is the latest
 day each store has reported, compared with the day before; it has no trend charts.
+Its arrows step a day back or forward (`?days=1&day=2026-10-27`): the overview then
+shows that same day for every app, and says so when a store hasn't reported it yet.
 The hub remembers the last range picked on that browser (a `period` cookie), so the
 side menu and later visits open on it.
 

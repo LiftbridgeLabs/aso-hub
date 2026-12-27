@@ -62,8 +62,8 @@
       <div class="sub"><span class="chip {{ 'up' if change > 0 else 'down' if change < 0 else '' }}">
         {{ '▲ +' if change > 0 else '▼ −' if change < 0 else '' }}{{ change | abs | num }}</span> vs {{ before(days) }}</div></div>
     <div class="tile"><div class="label">Proceeds</div><div class="value">{{ s.proceeds_period | money }}</div>
-      <div class="sub">{{ s.proceeds_day | money }} on {{ s.analytics_day | short_date }}</div></div>
-    <div class="tile"><div class="label">Deletions, {{ 'on' if days == 1 else 'to' }} {{ s.deletions_day | short_date }}</div>
+      <div class="sub">{% if s.analytics_day %}{{ s.proceeds_day | money }} on {{ s.analytics_day | short_date }}{% else %}&nbsp;{% endif %}</div></div>
+    <div class="tile"><div class="label">Deletions{% if s.deletions_day %}, {{ 'on' if days == 1 else 'to' }} {{ s.deletions_day | short_date }}{% endif %}</div>
       <div class="value">{{ s.deletions_period | num }}</div>
       <div class="sub">{% if s.downloads_deletions_period %}{{ (s.deletions_period / s.downloads_deletions_period) | pct }} of downloads{% else %}&nbsp;{% endif %}</div></div>
   </div>
