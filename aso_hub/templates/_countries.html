@@ -5,7 +5,7 @@
 {% if c and c.rows %}
 <section class="panel" id="countries">
   <div class="panel-head"><h2>{{ what | capitalize }} by {{ by }}</h2>
-    <small>{{ periods[days] }} to {{ end | short_date }} · {{ c.count }} {{ by if c.count == 1 else by_many }}</small></div>
+    <small>{{ span(days, end) }} · {{ c.count }} {{ by if c.count == 1 else by_many }}</small></div>
   <div class="scroll">
   <table class="countries">
     <thead><tr><th>{{ by | capitalize }}</th><th>{{ what | capitalize }}</th><th class="share">Share</th></tr></thead>

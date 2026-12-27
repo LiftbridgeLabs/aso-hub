@@ -37,6 +37,8 @@ ASSETS = {name: _asset(name) for name in (
 templates.env.globals["asset"] = ASSETS.__getitem__
 templates.env.globals["version"] = status.VERSION
 templates.env.globals["store_names"] = STORE_NAMES
+templates.env.globals["span"] = metrics.span
+templates.env.globals["before"] = metrics.before
 
 
 def num(n) -> str:

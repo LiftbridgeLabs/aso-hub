@@ -1,3 +1,4 @@
+import datetime as dt
 import json
 import re
 import shutil
@@ -71,7 +72,8 @@ def test_healthz(page):
     assert page.get("/healthz").json() == {"ok": True}
 
 
-@pytest.mark.parametrize("days, heading", [(7, "Daily"), (30, "Daily"), (90, "Weekly"), (365, "Monthly")])
+@pytest.mark.parametrize("days, heading", [(1, "Daily"), (7, "Daily"), (14, "Daily"), (30, "Daily"),
+                                           (90, "Weekly"), (365, "Monthly")])
 def test_time_ranges(cfg, page, days, heading):
     conn = db.connect(cfg.database_path)
     add_sales_day(conn, "2026-10-27", {(LUMEN, "US", "iPhone", "first_time_units"): 3})
@@ -85,7 +87,31 @@ def test_time_ranges(cfg, page, days, heading):
     # Only the 12-month range reaches January's 5 downloads (3 + 5 = 8).
     assert ('<div class="value">8</div>' in text) == (days == 365)
     # Analytics only start Oct 15: inside 7 days back from Oct 27, before the longer ranges.
-    assert ("start Oct 15" in text) == (days >= 30)
+    assert ("start Oct 15" in text) == (days >= 14)
+    assert ('<div class="charts">' in text) == (days > 1)  # one bar isn't a trend
+
+
+def test_one_day_shows_the_latest_day_against_the_day_before(cfg, page):
+    conn = db.connect(cfg.database_path)
+    add_sales_day(conn, "2026-10-26", {(LUMEN, "US", "iPhone", "first_time_units"): 3})
+    add_sales_day(conn, "2026-10-27", {(LUMEN, "US", "iPhone", "first_time_units"): 5})
+    conn.close()
+    home = page.get("/?days=1").text
+    assert '<span aria-current="page">1 day</span>' in home and '<th class="trend">' not in home
+    assert "Downloads, 1 day 5 ▲ +2 vs the day before" in words(home)
+    assert "Lumen App Store 5 on Oct 27 ▲ +2" in words(home)
+    app_page = words(page.get("/apps/lumen-ios").text)
+    assert "5 ▲ +2 vs the day before" in app_page and "Oct 27 · 1 country" in app_page
+    assert "Oct 26" not in app_page
+
+
+def test_one_day_of_reviews_starts_yesterday(cfg, page, monkeypatch):
+    now = dt.date.today()
+    reviews = [{"reviewedAt": f"{now - dt.timedelta(days=back)}T12:00:00Z", "wants_reply": False}
+               for back in (0, 1, 2)]
+    monkeypatch.setattr(web.keywords, "all_reviews", lambda *a: {"reviews": reviews})
+    assert "New reviews, since yesterday 2" in words(page.get("/?days=1").text)
+    assert "New reviews, 7 days 3" in words(page.get("/?days=7").text)
 
 
 def test_unknown_range_falls_back_to_7_days(page):

@@ -35,7 +35,17 @@ def sum_range(values: dict[str, float], first: str, last: str) -> float:
 
 
 # The time ranges the pages offer, in days.
-PERIODS = {7: "7 days", 30: "30 days", 90: "3 months", 365: "12 months"}
+PERIODS = {1: "1 day", 7: "7 days", 14: "14 days", 30: "30 days", 90: "3 months", 365: "12 months"}
+
+
+def span(days: int, end: str) -> str:
+    """A range as the pages write it: "7 days to Oct 27", or just "Oct 27" for one day."""
+    return short_date(end) if days == 1 else f"{PERIODS[days]} to {short_date(end)}"
+
+
+def before(days: int) -> str:
+    """What a range is compared with: "the 7 days before", or "the day before"."""
+    return "the day before" if days == 1 else f"the {PERIODS[days]} before"
 
 
 def buckets(end: str, days: int) -> list[tuple[str, str, str]]:

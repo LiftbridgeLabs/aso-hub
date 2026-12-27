@@ -156,6 +156,8 @@ small { font-size: 0.8rem; }
 .periods a, .periods span { padding: 5px 12px; border-radius: 7px; font-size: 0.85rem; font-weight: 500; color: var(--muted); }
 .periods a:hover { color: var(--text); text-decoration: none; }
 .periods [aria-current] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+/* On a phone the ranges sit in two even rows. */
+@media (max-width: 600px) { .periods { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; text-align: center; } }
 
 /* Panels */
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);

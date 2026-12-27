@@ -44,7 +44,7 @@
 
   <div id="numbers">
   {% set f = s.funnel %}
-  {% if f %}<p class="section-label">Funnel, {{ periods[days] }} to {{ f.end | short_date }}</p>{% endif %}
+  {% if f %}<p class="section-label">Funnel, {{ span(days, f.end) }}</p>{% endif %}
   <div class="tiles">
     {% if f %}
     <div class="tile"><div class="label">Impressions</div><div class="value">{{ f.impressions | num }}</div>
@@ -56,14 +56,14 @@
     <div class="tile"><div class="label">Page views</div><div class="value">{{ f.page_views | num }}</div>
       <div class="sub">{{ f.view_rate | pct }} of impressions</div></div>
     {% endif %}
-    <div class="tile"><div class="label">Downloads, to {{ s.sales_day | short_date }}</div>
+    <div class="tile"><div class="label">Downloads, {{ 'on' if days == 1 else 'to' }} {{ s.sales_day | short_date }}</div>
       <div class="value">{{ s.downloads_period | num }}</div>
       {% set change = s.downloads_change %}
       <div class="sub"><span class="chip {{ 'up' if change > 0 else 'down' if change < 0 else '' }}">
-        {{ '▲ +' if change > 0 else '▼ −' if change < 0 else '' }}{{ change | abs | num }}</span> vs the {{ periods[days] }} before</div></div>
+        {{ '▲ +' if change > 0 else '▼ −' if change < 0 else '' }}{{ change | abs | num }}</span> vs {{ before(days) }}</div></div>
     <div class="tile"><div class="label">Proceeds</div><div class="value">{{ s.proceeds_period | money }}</div>
       <div class="sub">{{ s.proceeds_day | money }} on {{ s.analytics_day | short_date }}</div></div>
-    <div class="tile"><div class="label">Deletions, to {{ s.deletions_day | short_date }}</div>
+    <div class="tile"><div class="label">Deletions, {{ 'on' if days == 1 else 'to' }} {{ s.deletions_day | short_date }}</div>
       <div class="value">{{ s.deletions_period | num }}</div>
       <div class="sub">{% if s.downloads_deletions_period %}{{ (s.deletions_period / s.downloads_deletions_period) | pct }} of downloads{% else %}&nbsp;{% endif %}</div></div>
   </div>
@@ -72,7 +72,7 @@
     from search on people's devices. Apple doesn't say what they typed or where the app placed.</p>{% endif %}
   </div>
 
-  {% include "_charts.html" %}
+  {% if days > 1 %}{% include "_charts.html" %}{% endif %}
 
   <section class="panel">
     <div class="panel-head"><h2>{{ "Daily" if days <= 30 else "Weekly" if days <= 90 else "Monthly" }}</h2></div>

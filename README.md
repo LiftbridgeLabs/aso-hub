@@ -145,10 +145,11 @@ mounts and their variables to it. Keep `./data` until you've checked the new one
 
 ## Pages
 
-Every page takes a time range: 7 days, 30 days, 3 months or 12 months
-(`?days=7|30|90|365`), compared with the range before it. The hub remembers the
-last range picked on that browser (a `period` cookie), so the side menu and later
-visits open on it.
+Every page takes a time range: 1 day, 7 days, 14 days, 30 days, 3 months or 12 months
+(`?days=1|7|14|30|90|365`), compared with the range before it. 1 day is the latest
+day each store has reported, compared with the day before; it has no trend charts.
+The hub remembers the last range picked on that browser (a `period` cookie), so the
+side menu and later visits open on it.
 
 A side menu lists the hub's pages (with the open to-do count) and each app once,
 with its store icon (from AsoBeast) and its App Store, Google Play and Amazon

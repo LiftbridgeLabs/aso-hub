@@ -362,7 +362,8 @@ def overview(request: Request, days: int | None = None, sort: str | None = None)
         shown = [r["figures"] for r in rows if r["figures"]]
         proceeds = [f["proceeds"] for f in shown if f["proceeds"] is not None]
         reviews = keywords.all_reviews(conn, cfg.apps, _reply_at(cfg))["reviews"]
-        since = (dt.date.today() - dt.timedelta(days=days - 1)).isoformat()
+        # One day of reviews starts yesterday: today's have mostly not been pulled yet.
+        since = (dt.date.today() - dt.timedelta(days=max(days - 1, 1))).isoformat()
         # Downloads need store numbers; reviews and actions don't.
         totals = {"figures": bool(shown), "downloads": sum(f["value"] for f in shown) if shown else None,
                   "change": sum(f["change"] for f in shown), "proceeds": sum(proceeds) if proceeds else None,

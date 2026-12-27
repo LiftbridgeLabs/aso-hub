@@ -4,7 +4,7 @@
 {% if src %}
 <section class="panel" id="sources">
   <div class="panel-head"><h2>Where downloads came from</h2>
-    <small>{{ periods[days] }} to {{ s.sources_day | short_date }} · {{ src.total | num }} first-time
+    <small>{{ span(days, s.sources_day) }} · {{ src.total | num }} first-time
       download{{ '' if src.total == 1 else 's' }}{% if src.since %} from {{ src.since | short_date }} on{% endif %}</small></div>
   <div class="scroll">
   <table class="countries">
