@@ -52,7 +52,7 @@
       <tr data-name="{{ r.name_rank }}" data-downloads="{{ f.value if f else '' }}"
         data-change="{{ f.change if f else '' }}" data-todo="{{ r.todo }}"
         data-rating="{{ r.ratings.average if r.ratings and r.ratings.count else '' }}">
-        <td><a class="app-cell" href="/apps/{{ r.app.slug }}?days={{ days }}{% if on %}&amp;day={{ on }}{% endif %}">{{ icon(r.app, details, "m") }}
+        <td><a class="app-cell" href="/apps/{{ r.app.slug }}?days={{ days }}{% if on and f %}&amp;day={{ on }}{% endif %}">{{ icon(r.app, details, "m") }}
           <span class="name"><strong>{{ r.app.name }}</strong><small>{{ store_names[r.app.store] }}</small></span></a></td>
         {% if f %}
         <td><span class="big">{{ f.value | num }}</span><small>{{ 'on' if days == 1 else 'to' }} {{ f.end | short_date }}</small></td>
@@ -60,7 +60,7 @@
         {% if days > 1 %}<td class="trend">{% with sp = f.spark, label = periods[days] %}{% include "_spark.html" %}{% endwith %}</td>{% endif %}
         {% else %}
         <td colspan="{{ 3 if days > 1 else 2 }}" class="where wide"><small>{% if on and r.numbers %}
-          {{- "No uploaded file covers " if r.app.store == "amazon" else "Not reported yet for " }}{{ on | short_date }}{% else %}{{ {"google_play": "No Google Play report files read yet.",
+          {{- "No uploaded file covers " if r.app.store == "amazon" else "Not reported yet for " if r.numbers.latest < on else "No numbers saved for " }}{{ on | short_date }}{% else %}{{ {"google_play": "No Google Play report files read yet.",
           "amazon": "No Amazon acquisition or sales file uploaded yet."}.get(r.app.store, "No App Store Connect data yet.") }}{% endif %}</small></td>
         {% endif %}
         <td class="rating-col">{% if r.ratings and r.ratings.count %}{{ "%.2f" | format(r.ratings.average) }} <span class="stars">★</span>

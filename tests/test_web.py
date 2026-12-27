@@ -143,8 +143,25 @@ def test_arrows_step_one_day_at_a_time(cfg, page):
     home = page.get("/?days=1&day=2026-10-25").text
     assert "Downloads, Oct 25 9" in words(home)  # 3 on the App Store and 6 on Google Play
     assert links(home)["Day after, Mon, Oct 26"] == "?days=1&day=2026-10-26"
-    # The first day with any numbers is as far back as the arrows go.
-    assert list(links(page.get("/?days=1&day=2026-10-24").text)) == ["Day after, Sun, Oct 25"]
+    # The first day with any numbers is as far back as the arrows go. The App Store's start a
+    # day later: unknown, not 0.
+    home = page.get("/?days=1&day=2026-10-24").text
+    assert list(links(home)) == ["Day after, Sun, Oct 25"]
+    assert "Lumen App Store No numbers saved for Oct 24" in words(home) and "Downloads, Oct 24 2 " in words(home)
+    assert '/apps/lumen-ios?days=1"' in home  # so its page opens on its latest day
+
+
+def test_a_day_with_nothing_sold_is_0(cfg, page):
+    conn = db.connect(cfg.database_path)
+    add_sales_day(conn, "2026-10-25", {("1000000002", "US", "iPhone", "first_time_units"): 1})
+    add_sales_day(conn, "2026-10-26", {(LUMEN, "US", "iPhone", "first_time_units"): 4})
+    add_sales_day(conn, "2026-10-27", {(LUMEN, "US", "iPhone", "first_time_units"): 4})
+    conn.close()
+    # Apple reported Oct 25 and Lumen wasn't in it.
+    assert "Lumen App Store 0 on Oct 25" in words(page.get("/?days=1&day=2026-10-25").text)
+    # Lumen's own arrows start at its first download, and an earlier address opens there.
+    app_page = page.get("/apps/lumen-ios?days=1&day=2026-10-20").text
+    assert "‹ Mon, Oct 26 ›" in words(app_page) and list(links(app_page)) == ["Latest day"]
 
 
 def test_arrows_on_an_app_page_follow_its_own_days(cfg, page):

@@ -107,7 +107,7 @@ def play_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7,
         "WHERE package = ? AND metric LIKE 'earnings_%' GROUP BY date ORDER BY date DESC LIMIT 12",
         (app_cfg.google_package,))]
     return {
-        "empty": False, "latest": latest, "since": min(get["user_installs"]),
+        "empty": False, "latest": latest, "since": min(get["user_installs"]), "covered": min(get["user_installs"]),
         "end": end, "store_end": store_end, "sales_end": sales_end, "rows": rows,
         "installs_period": installs, "installs_change": installs - metrics.sum_range(get["user_installs"], *before),
         "installs_us_period": metrics.sum_range(installs_us, first, end),
@@ -206,6 +206,7 @@ def store_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 7
         "empty": False,
         "latest": latest,
         "since": min(downloads, default=latest),
+        "covered": min(metrics.first_sales_day(conn), *downloads),  # before this day a 0 would be a guess
         "sales_day": sales_day,
         "analytics_day": analytics_day,
         # Set when the period reaches back before the analytics the hub has saved.
@@ -265,7 +266,7 @@ def amazon_numbers(conn: sqlite3.Connection, app_cfg: settings.App, days: int = 
     installs = metrics.sum_range(get["installs"], first, end)
     covered = any(r["installs"] is not None for r in rows)  # a picked day can fall between two files
     return {
-        "empty": False, "latest": latest, "since": min(get["installs"] or get["dau"]),
+        "empty": False, "latest": latest, "since": min([*get["installs"], *get["dau"]]),
         "end": end, "engagement_end": engagement_end, "rows": rows,
         "has_installs": bool(get["installs"]), "from_sales": from_sales,
         "installs_period": installs if covered else None,
@@ -360,13 +361,19 @@ def _reply_at(cfg: settings.Settings) -> float:
     return cfg.rules.get("new_review", {}).get("reply_at_or_below", asobeast.REPLY_AT_OR_BELOW)
 
 
+def _numbers(conn: sqlite3.Connection, a: settings.App, days: int, on: str | None) -> tuple:
+    """The App Store, Google Play and Amazon numbers for one app (None for the stores it isn't
+    in), then whichever of them has any."""
+    found = [read(conn, a, days, on) for read in (store_numbers, play_numbers, amazon_numbers)]
+    return *found, next((n for n in found if n and not n["empty"]), None)
+
+
 def overview_row(conn: sqlite3.Connection, cfg: settings.Settings, a: settings.App, days: int,
                  on: str | None = None) -> dict:
     """One app's line on the overview: downloads (installs on Google Play) over the period,
     the change, the trend, the rating and the open actions. With a day picked (`on`), an app
     has figures only if its store has reported that day."""
-    store, gp, az = (read(conn, a, days, on) for read in (store_numbers, play_numbers, amazon_numbers))
-    numbers = next((n for n in (store, gp, az) if n and not n["empty"]), None)
+    store, gp, az, numbers = _numbers(conn, a, days, on)
     if store and not store["empty"]:
         figures = {"value": store["downloads_period"], "change": store["downloads_change"],
                    "end": store["sales_day"], "spark": charts.sparkline(store["rows"], "downloads"),
@@ -380,7 +387,7 @@ def overview_row(conn: sqlite3.Connection, cfg: settings.Settings, a: settings.A
                    "spark": charts.sparkline(az["rows"], "installs"), "proceeds": None}
     else:
         figures = None
-    if on and numbers and numbers["latest"] < on:
+    if on and numbers and not numbers.get("covered", on) <= on <= numbers["latest"]:
         figures = None
     open_items = all_actions(conn, cfg, a.slug)
     return {"app": a, "figures": figures, "numbers": numbers, "ratings": keywords.ratings(conn, a),
@@ -433,10 +440,10 @@ def app_page(request: Request, slug: str, days: int | None = None, show_all: boo
             raise HTTPException(404)
         tables = [t for t in (keywords.keyword_table(conn, app_cfg, cfg.keywords, c, show_all)
                               for c in app_cfg.markets) if t is not None]
-        store = store_numbers(conn, app_cfg, days, on)
-        gp = play_numbers(conn, app_cfg, days, on)
-        az = amazon_numbers(conn, app_cfg, days, on)
-        numbers = next((n for n in (store, gp, az) if n and not n["empty"]), None)
+        store, gp, az, numbers = _numbers(conn, app_cfg, days, on)
+        if on and numbers and on < numbers["since"]:  # nothing that far back: the app's first day
+            on = numbers["since"]
+            store, gp, az, numbers = _numbers(conn, app_cfg, days, on)
         step = metrics.steps(on, numbers["since"], numbers["latest"]) if days == 1 and numbers else None
         if store and not store["empty"]:
             trend = charts.charts(store["rows"], days, num, money)

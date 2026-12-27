@@ -217,6 +217,12 @@ def latest_sales_day(conn: sqlite3.Connection) -> str | None:
     return row["d"]
 
 
+def first_sales_day(conn: sqlite3.Connection) -> str | None:
+    """The oldest day the hub has asked Apple's sales reports about: a day before it is unknown, not 0."""
+    row = conn.execute("SELECT MIN(date) AS d FROM sales_days").fetchone()
+    return row["d"]
+
+
 def latest_analytics_day(conn: sqlite3.Connection, apple_id: str, report: str = DISCOVERY) -> str | None:
     """The newest day an analytics report covers for this app."""
     row = conn.execute("SELECT MAX(date) AS d FROM asc_current WHERE app_id = ? AND report = ?",

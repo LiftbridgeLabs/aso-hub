@@ -229,6 +229,20 @@ def test_sales_and_other_files_go_up_one_at_a_time(conn):
         amazon.save(conn, "both.zip", buf.getvalue())
 
 
+def test_arrows_reach_active_users_from_before_the_first_installs_file(hub, cfg):
+    upload(hub, SALES, "sales.csv")
+    conn = db.connect(cfg.database_path)
+    with conn:
+        conn.execute("INSERT INTO amazon_rows (date, asin, marketplace, device, metric, value) "
+                     "VALUES ('2026-11-30', ?, 'Amazon.com', 'Fire TV', 'dau', 7)", (ASIN,))
+    conn.close()
+    page = words(hub.get("/apps/beacon-amazon?days=1&day=2026-11-30").text)
+    # November has no installs file: unknown, not 0.
+    assert "‹ Mon, Nov 30 ›" in page and "Downloads – no uploaded file covers this day" in page
+    assert "Daily active users 7" in page
+    assert "Beacon Amazon Appstore No uploaded file covers Nov 30" in words(hub.get("/?days=1&day=2026-11-30").text)
+
+
 def test_downloads_from_sales_show_until_an_acquisition_file_is_in(hub):
     answer = upload(hub, SALES, "sales.csv")
     assert "Read Amazon's sales file, Dec 11 to Dec 14, for Beacon." in unquote_plus(answer.headers["location"])
@@ -244,10 +258,6 @@ def test_downloads_from_sales_show_until_an_acquisition_file_is_in(hub):
     assert "30 days to Dec 14" in month and "Dec 1 0 – Nov 30 – –" in month  # November: no file
     assert "Downloads by Amazon store" in page and "Amazon.com 1" in page and "Amazon.ca 1" in page
     assert "Beacon Amazon Appstore 2 to Dec 14" in words(hub.get("/").text)
-
-    # November has no file: a day picked there is unknown, not 0.
-    assert "Downloads – no uploaded file covers this day" in words(
-        hub.get("/apps/beacon-amazon?days=1&day=2026-11-30").text)
 
     upload(hub, WITH_TOTALS)
     page = words(hub.get("/apps/beacon-amazon?days=7").text)  # the 30 days picked above stick, like in a browser
