@@ -39,7 +39,7 @@ class FakeApple:
                               "attributes": {"version": "1.4", "platform": "IOS"}}]})
         if path == "/v1/builds/b2/diagnosticSignatures":
             kind = request.url.params["filter[diagnosticType]"]
-            data = [{"attributes": {"signature": "Player.seek() blocked the main thread", "weight": 0.415,
+            data = [{"attributes": {"signature": "Player.seek() blocked the main thread", "weight": 41.5,
                                     "diagnosticType": "HANGS"}}] if kind == "HANGS" else []
             return httpx.Response(200, json={"data": data})
         if path == "/v1/builds/b1/diagnosticSignatures":
@@ -68,7 +68,7 @@ def client(apple):
 def test_review_reads_builds_signatures_and_testflight_crashes(client, apple):
     r = diagnostics.review(client, "1000000001", WEEK_START, WEEK_END)
     assert r.builds == ["iOS 1.4 (41)", "build 40"]
-    assert [(s.kind, s.weight, s.build) for s in r.signatures] == [("HANGS", 0.415, "iOS 1.4 (41)")]
+    assert [(s.kind, s.weight, s.build) for s in r.signatures] == [("HANGS", 41.5, "iOS 1.4 (41)")]
     assert len(r.testflight_crashes) == 2
     assert diagnostics.lines(r) == [
         "Newest builds: iOS 1.4 (41), build 40.",

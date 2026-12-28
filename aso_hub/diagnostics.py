@@ -43,7 +43,7 @@ def client_for(issuer_id: str | None, key_id: str | None, key: str | None,
 class Signature:
     kind: str
     text: str
-    weight: float  # share of the build's reports, 0 to 1
+    weight: float  # percent of the reports, as Apple sends it: 50.0 is 50%
     build: str
 
 
@@ -139,7 +139,7 @@ def lines(r: Review, top: int = TOP) -> list[str]:
         out.append("Top diagnostics:")
         for s in r.signatures[:top]:
             name = s.text if len(s.text) <= 90 else s.text[:89].rstrip() + "…"
-            out.append(f"• {KINDS[s.kind]}: {name} · {s.weight * 100:.0f}% of reports, {s.build}")
+            out.append(f"• {KINDS[s.kind]}: {name} · {s.weight:.0f}% of reports, {s.build}")
     elif r.builds and not r.notes:
         out.append("Apple shows no hang, launch or disk diagnostics for these builds.")
     if r.testflight_crashes:
