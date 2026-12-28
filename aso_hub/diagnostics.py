@@ -43,7 +43,9 @@ def client_for(issuer_id: str | None, key_id: str | None, key: str | None,
 class Signature:
     kind: str
     text: str
-    weight: float  # percent of the reports, as Apple sends it: 50.0 is 50%
+    # Percent, 0 to 100. Apple's documentation says 0 to 1, but its API really sends
+    # percentages: two signatures of one build came back as 50.0 and 50.0 (Dec 2026).
+    weight: float
     build: str
 
 
